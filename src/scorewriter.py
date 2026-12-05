@@ -592,9 +592,9 @@ def build_musicxml(
                                 where,
                                 state=states.setdefault((s, v), {}),
                             )
-            if m == total - 1:
-                barline = _sub(measure, "barline", location="right")
-                _sub(barline, "bar-style", "light-heavy")
+            # No explicit final barline: MuseScore draws one at the end of
+            # the score by itself, and an explicit one stays put as a
+            # double barline in the middle when bars are appended later
     ET.indent(root)
     return ET.ElementTree(root)
 

@@ -2653,3 +2653,20 @@ def test_the_plugin_refuses_everything_without_a_password_file():
         [{"action": "harnessAuth", "params": {"token": "anything"}}], JAZZ
     )
     assert "no password file" in results[0]["result"]["refusal"]
+
+
+def test_lyrics_on_the_last_notes_of_the_score(tmp_path):
+    # The cursor runs off the end of the score after the last syllable
+    results = results_by_action(
+        run(
+            [
+                {"action": "goToFinalMeasure", "params": {}},
+                {"action": "addLyrics", "params": {"lyrics": ["end"] * 64}},
+                {"action": "relayout", "params": {}},
+            ],
+            JAZZ,
+        )
+    )
+    assert results["addLyrics"].get("success") is True
+    assert results["addLyrics"]["addedCount"] >= 1
+    assert results["relayout"] == {"success": True}

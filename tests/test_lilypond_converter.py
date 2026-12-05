@@ -152,3 +152,14 @@ def test_a_tuplet_without_its_written_value_falls_back_to_the_length():
     assert process_element({**chord(C, ticks=160), "tuplet": tuplet}) == (
         "c'8*2/3"
     )
+
+
+def test_lyrics_keep_their_hyphens_and_verses():
+    element = {
+        **chord(C),
+        "lyrics": [
+            {"text": "ear", "syllabic": 1},
+            {"text": "day", "syllabic": 0},
+        ],
+    }
+    assert 'c\'4^"ear- / day"' == process_element(element)

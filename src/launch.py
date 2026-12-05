@@ -11,6 +11,7 @@ import os
 import platform
 import shutil
 import subprocess
+import tempfile
 from pathlib import Path
 from typing import List, Optional
 
@@ -144,21 +145,28 @@ def convert(source: Path, target: Path, timeout: float = 120) -> bool:
     binary = find_musescore()
     if binary is None:
         return False
-    partial = target.with_name(f".{target.stem}.converting{target.suffix}")
-    partial.unlink(missing_ok=True)
-    try:
-        subprocess.run(
-            [binary, "-o", str(partial), str(source)],
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            timeout=timeout,
-            check=False,
+    # A folder of its own, so the file keeps its final name: MuseScore names
+    # the score inside a .mscz after the file it writes
+    work = Path(
+        tempfile.mkdtemp(
+            prefix=f".{target.stem}.converting-", dir=target.parent
         )
-    except (OSError, subprocess.TimeoutExpired):
-        partial.unlink(missing_ok=True)
-        return False
-    if not (partial.is_file() and partial.stat().st_size > 0):
-        partial.unlink(missing_ok=True)
-        return False
-    os.replace(partial, target)
-    return True
+    )
+    partial = work / target.name
+    try:
+        try:
+            subprocess.run(
+                [binary, "-o", str(partial), str(source)],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=timeout,
+                check=False,
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            return False
+        if not (partial.is_file() and partial.stat().st_size > 0):
+            return False
+        os.replace(partial, target)
+        return True
+    finally:
+        shutil.rmtree(work, ignore_errors=True)

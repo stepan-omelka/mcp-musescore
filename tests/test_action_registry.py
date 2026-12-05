@@ -24,8 +24,6 @@ MOCK_GAPS = {
     "prevStaff",
     "selectCurrentMeasure",
     "selectCustomRange",
-    "setStaffMute",
-    "setInstrumentSound",
     "syncStateToSelection",
 }
 """Plugin commands the mock does not implement yet. Tests of them run against

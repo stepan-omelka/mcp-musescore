@@ -294,14 +294,16 @@ def process_element(element: Dict[str, Any]) -> str:
             lyrics_data = element.get("lyrics", [])
             lyric_str = ""
             if lyrics_data:
+                # A syllable hyphenated to the next one (MuseScore's syllabic
+                # BEGIN=1 or MIDDLE=3) keeps its hyphen; verses are split by "/"
                 texts = [
-                    lyr.get("text", "")
+                    lyr["text"] + ("-" if lyr.get("syllabic") in (1, 3) else "")
                     for lyr in lyrics_data
                     if lyr.get("text")
                 ]
                 if texts:
                     # Sanitize quotes
-                    safe_texts = "-".join(texts).replace('"', "'")
+                    safe_texts = " / ".join(texts).replace('"', "'")
                     lyric_str = f'^"{safe_texts}"'
 
             if not notes:

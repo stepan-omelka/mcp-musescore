@@ -4,10 +4,10 @@ The plugin's WebSocket server listens on every network interface, and the
 MuseScore plugin API cannot limit it to this computer. So every command carries
 a password, and the plugin refuses commands without the right one.
 
-The server makes the password on first use and keeps it in
-~/.musescore-mcp/token, readable only by the user. The plugin reads the same
-file, so nobody has to type or copy it. A program that can read the user's files
-can still read it, but a computer elsewhere on the network cannot.
+The server makes the password on first use and keeps it in ~/.musescore-
+mcp/token, readable only by the user. The plugin reads the same file, so nobody
+has to type or copy it. A program that can read the user's files can still read
+it, but a computer elsewhere on the network cannot.
 """
 
 import os
@@ -53,8 +53,8 @@ def load_token(path: Optional[Path] = None) -> str:
     """Return the shared password, making one first if there is none.
 
     A new password is 32 random bytes (43 URL-safe characters). The folder is
-    made readable by the user only, and the file is created exclusively, so
-    two servers starting at once end up with the same password.
+    made readable by the user only, and the file is created exclusively, so two
+    servers starting at once end up with the same password.
 
     Args:
         path (Optional[Path]): The password file. Defaults to token_path().

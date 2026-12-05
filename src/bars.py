@@ -232,7 +232,9 @@ class BarNumbers:
             if not 1 <= first <= last <= len(self.labels):
                 return match.group(0)
             word = "Bar" if match.group(1) == "M" else "bar"
-            return f"{word}{match.group(2)} {self.span(first, last)}"
+            # "measures 3-3" names one bar: "bar 3", not "bars 3"
+            plural = "s" if match.group(2) and first != last else ""
+            return f"{word}{plural} {self.span(first, last)}"
 
         return MEASURES_IN_TEXT.sub(bar, text)
 

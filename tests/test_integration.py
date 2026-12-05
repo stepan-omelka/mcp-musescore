@@ -2468,3 +2468,24 @@ def test_section_counts_from_the_song_structure():
         assert bad.is_error
 
     run_with_mock(scenario, score)
+
+
+def test_mute_and_instrument_sound_after_adding_an_instrument():
+    async def scenario(c, mock):
+        await c.call_tool("add_instrument", {"instrument_id": "violin"})
+        await c.call_tool("set_staff_mute", {"staff": 1, "mute": True})
+        await c.call_tool(
+            "set_instrument_sound", {"staff": 0, "instrument_id": "flute"}
+        )
+        bad = await c.call_tool(
+            "set_instrument_sound",
+            {"staff": 0, "instrument_id": "kazoo-9000"},
+            raise_on_error=False,
+        )
+        assert bad.is_error and "no instrument" in bad.content[0].text
+        # The score can still be read with the added staff
+        await c.call_tool("get_score", {})
+        assert mock.score.muted == {1}
+        assert mock.score.instruments == {1: "violin", 0: "flute"}
+
+    run_with_mock(scenario, MockScore(staves=1, measures=2))

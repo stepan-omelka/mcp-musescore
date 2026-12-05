@@ -86,6 +86,7 @@ MuseScore {
             case "getScore":                return getScore(command.params);
             case "syncStateToSelection":    return syncStateToSelection();
             case "ping":                    return "pong";
+            case "relayout":                return relayout();
             case "undo":                    return undo();
             case "goToBeginningOfScore":    return goToBeginningOfScore();
             case "processSequence":         return processSequence(command.params);
@@ -550,7 +551,7 @@ MuseScore {
             selectMeasureRange(range);
             result.startMeasure = range.startMeasure;
             result.endMeasure = range.endMeasure;
-            result.selection = "measures " + range.startMeasure + "-" + range.endMeasure + " are now selected";
+            result.selection = "selected: measures " + range.startMeasure + "-" + range.endMeasure;
         }
         cmd(playbackActions[action]);
         return result;
@@ -1394,8 +1395,11 @@ MuseScore {
                 if (!cursor.next()) break;
             }
             
-            var finalElement = processElement(cursor.element) || selectionState.elements[0];
-            var finalTick = cursor.tick;
+            // Past the last note of the score there is no element: stay on the last one visited
+            var lastTick = cursor.tick;
+            if (!cursor.element && cursor.prev()) lastTick = cursor.tick;
+            var finalElement = processElement(cursor.element) || { durationTicks: 0 };
+            var finalTick = lastTick;
             var staffIdx = cursor.staffIdx;
             
             selectionState = {
@@ -2209,8 +2213,29 @@ MuseScore {
         return color && color.a !== undefined && color.a < 1;
     }
 
+    // An element's text without its formatting tags. Tempo symbols become the note signs a reader sees
+    // (MusicXML imports write the tempo as "<sym>metNoteQuarterUp</sym> = 96").
+    function plainText(text) {
+        var signs = { metNoteWhole: "𝅝", metNoteHalfUp: "𝅗𝅥", metNoteQuarterUp: "♩", metNote8thUp: "♪",
+                      metNote16thUp: "𝅘𝅥𝅯", metAugmentationDot: "." };
+        return String(text || "").replace(/<sym>(met\w+)<\/sym>/g, function(all, name) {
+            return signs[name] !== undefined ? signs[name] : all;
+        }).replace(/<[^>]*>/g, "");
+    }
+
+    // Lay the whole score out again. A score MuseScore's command line wrote (create_score) opens with its
+    // lyrics crammed together until something changes; a full layout spaces them as an edit would.
+    function relayout() {
+        if (!curScore) return { error: "No score is open" };
+        curScore.startCmd();
+        curScore.doLayout(fraction(0, 1), fraction(curScore.lastSegment.tick, 1920));
+        curScore.endCmd();
+        return { success: true };
+    }
+
     function isMarkingHighlight(marking) {
-        return marking.frameType && isTranslucent(marking.frameBgColor);
+        // A transparent background (alpha 0, e.g. a rehearsal mark's default) is no highlight
+        return marking.frameType && isTranslucent(marking.frameBgColor) && marking.frameBgColor.a > 0;
     }
 
     // A staff text in a colored box, e.g. a section tag.
@@ -2289,7 +2314,7 @@ MuseScore {
             else kind = ann.frameType && !isTranslucent(ann.frameBgColor) ? "labels" : "texts";
             if (kinds.indexOf(kind) === -1) return;
             if (beat !== null && beatOfSegment(seg) !== beat) return;
-            var plain = String(ann.text || "").replace(/<[^>]*>/g, "");
+            var plain = plainText(ann.text);
             if (contains && (exact ? plain !== contains : plain.indexOf(contains) === -1)) return;
             targets.push(ann);
             removed[kind]++;
@@ -3105,7 +3130,7 @@ MuseScore {
 
     function elementText(e) {
         if (e.type === Element.MARKER) return e.subtypeName();
-        return String(e.text || "").replace(/<[^>]*>/g, "");
+        return plainText(e.text);
     }
 
     // The elements of the given kinds in a range of measures and staves, optionally only on one beat or with a
@@ -3419,7 +3444,7 @@ MuseScore {
 
     function isSectionCount(el) {
         if (el.name !== "StaffText" || el.frameType) return false;
-        var plain = String(el.text || "").replace(/<[^>]*>/g, "").trim();
+        var plain = plainText(el.text).trim();
         return /^\(?\s*[0-9][0-9x+ ]*\)?$/.test(plain) && (el.fontStyle & 1) === 1;
     }
 
@@ -3688,7 +3713,7 @@ MuseScore {
         for (var i = 0; i < els.length; i++) {
             var e = els[i];
             if (e.type !== Element.MARKER && e.type !== Element.JUMP && e.type !== Element.LAYOUT_BREAK) continue;
-            var text = String(e.text || "").replace(/<[^>]*>/g, "");
+            var text = plainText(e.text);
             var name = typeof e.subtypeName === "function" ? e.subtypeName() : "";
             found.push({ name: e.name, text: e.type === Element.JUMP && text ? text : (name || text) });
         }
@@ -3780,7 +3805,7 @@ MuseScore {
                         entry.markings.push({
                             name: ann.name,
                             text: typeof ann.subtypeName === "function" && ann.name === "Dynamic" ? ann.subtypeName()
-                                  : String(ann.text || "").replace(/<[^>]*>/g, ""),
+                                  : plainText(ann.text),
                             staff: annStaff,
                             startTick: seg.tick,
                             highlighted: isMarkingHighlight(ann) ? true : false

@@ -305,3 +305,15 @@ def test_staccatissimo_variants_map_to_musicxml_wedge_and_stroke():
         if n.find("rest") is None
     ]
     assert marks == [["staccatissimo"], ["spiccato"]]
+
+
+def test_no_explicit_final_barline():
+    tree = build_musicxml(
+        [
+            {
+                "instrument": "piano",
+                "measures": [[{"pitch": "C4", "duration": "whole"}]],
+            }
+        ]
+    )
+    assert not list(root_of(tree).iter("barline"))

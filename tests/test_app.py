@@ -147,6 +147,8 @@ def test_open_score_with_plugin_saves_and_reopens_in_place(
         assert result["connected"] is True
         actions = [cmd["action"] for cmd in mock.commands]
         assert actions.index("saveScore") < actions.index("reopenScore")
+        # The opened score is laid out again, which spaces imported lyrics
+        assert actions[-1] == "relayout"
         assert mock.opened == [str(other.resolve())]
 
     run_with_mock(scenario, open_in_mock(current))
