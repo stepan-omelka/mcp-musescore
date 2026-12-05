@@ -134,7 +134,9 @@ def launch(path: Optional[Path] = None) -> str:
 def convert(source: Path, target: Path, timeout: float = 120) -> bool:
     """Convert a score file with MuseScore's command line (e.g. to .mscz).
 
-    Runs without a window, next to a MuseScore that is already open.
+    Runs without a window, next to a MuseScore that is already open. MuseScore
+    writes to a temporary name first, so a failed conversion never leaves an
+    older `target` looking like the result.
 
     Returns:
         converted (bool): Whether `target` was written.
@@ -142,14 +144,21 @@ def convert(source: Path, target: Path, timeout: float = 120) -> bool:
     binary = find_musescore()
     if binary is None:
         return False
+    partial = target.with_name(f".{target.stem}.converting{target.suffix}")
+    partial.unlink(missing_ok=True)
     try:
         subprocess.run(
-            [binary, "-o", str(target), str(source)],
+            [binary, "-o", str(partial), str(source)],
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
             timeout=timeout,
             check=False,
         )
     except (OSError, subprocess.TimeoutExpired):
+        partial.unlink(missing_ok=True)
         return False
-    return target.is_file() and target.stat().st_size > 0
+    if not (partial.is_file() and partial.stat().st_size > 0):
+        partial.unlink(missing_ok=True)
+        return False
+    os.replace(partial, target)
+    return True

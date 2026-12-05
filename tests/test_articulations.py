@@ -183,3 +183,58 @@ def test_an_unknown_articulation_is_refused():
 )
 def test_lilypond_marks(element, lilypond):
     assert process_element(element) == lilypond
+
+
+def test_a_fermata_of_another_kind_is_replaced_and_one_is_kept():
+    async def scenario(c, mock):
+        for name in ("fermata", "long_fermata", "long_fermata"):
+            added = (
+                await c.call_tool(
+                    "add_articulation",
+                    {"start_measure": 1, "symbol": name, "start_beat": 4},
+                )
+            ).data["added"]
+        assert added == 0
+        assert [e.get("fermata") for e in first_bar(mock)] == [
+            None,
+            None,
+            None,
+            "long_fermata",
+        ]
+
+    run_with_mock(scenario, melody_score(60, 62, 64, 65))
+
+
+def test_a_fermata_goes_on_one_voice_per_beat():
+    score = melody_score(60, 62, 64, 65)
+    score.elements[0].append(
+        {
+            "name": "Rest",
+            "startTick": 1440,
+            "durationTicks": 480,
+            "voice": 1,
+        }
+    )
+
+    async def scenario(c, mock):
+        result = (
+            await c.call_tool(
+                "add_articulation",
+                {"start_measure": 1, "symbol": "fermata", "start_beat": 4},
+            )
+        ).data
+        assert result["added"] == 1
+        beat4 = [e for e in mock.score.elements[0] if e["startTick"] == 1440]
+        assert sum("fermata" in e for e in beat4) == 1
+
+    run_with_mock(scenario, score)
+
+
+def test_rest_fallback_keeps_its_marks_in_lilypond():
+    chord_without_pitches = {
+        "name": "Chord",
+        "durationTicks": 480,
+        "notes": [],
+        "fermata": "fermata",
+    }
+    assert process_element(chord_without_pitches) == "r4\\fermata"

@@ -30,7 +30,7 @@ def setup_staff_instruments_tools(
         )
 
     @mcp.tool(
-        description="Mute or unmute a staff.",
+        description="Mute or unmute a staff's playback (all four voices). The staff stays visible.",
         tags={"staff"},
     )
     async def set_staff_mute(
@@ -42,12 +42,16 @@ def setup_staff_instruments_tools(
         )
 
     @mcp.tool(
-        description="Change the sound of an instrument on a staff.",
+        description=(
+            "Replace the instrument of a staff's part with one from MuseScore's "
+            "instrument list, e.g. violin, alto-saxophone, electric-guitar: its "
+            "sound, name, clef and transposition change; the notes stay."
+        ),
         tags={"staff"},
     )
     async def set_instrument_sound(
         staff: Annotated[int, "Staff number (0-based)"],
-        instrument_id: Annotated[str, "ID of the new instrument sound"],
+        instrument_id: Annotated[str, "MuseScore instrument id, e.g. violin"],
     ):
         return await client.request(
             "setInstrumentSound",

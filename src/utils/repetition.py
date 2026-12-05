@@ -59,6 +59,7 @@ def measure_fingerprint(
                 bool(e.get("isTuplet")),
                 bool(e.get("isTie")),
                 tuple(sorted(e.get("articulations") or [])),
+                e.get("fermata"),
                 tuple(sorted(n["pitchMidi"] for n in notes if n.get("ghost"))),
             )
         )
@@ -107,6 +108,7 @@ def core_fingerprint(
                 tuple(sorted(notes)),
                 bool(e.get("isTuplet")),
                 tuple(sorted(e.get("articulations") or [])) if notes else (),
+                e.get("fermata"),
             )
         )
     return tuple(sorted(items))

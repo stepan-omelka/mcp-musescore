@@ -82,8 +82,8 @@ MuseScore's plugin API can't read whether the score is playing or whether a sett
 | MCP tool | Parameters | What it does |
 |---|---|---|
 | `add_instrument` | `instrument_id: str` | Adds a staff/instrument using the MuseScore instrument identifier. |
-| `set_staff_mute` | `staff: int`, `mute: bool` | Mutes or unmutes a zero-based staff. |
-| `set_instrument_sound` | `staff: int`, `instrument_id: str` | Changes the sound/instrument identifier for a zero-based staff. |
+| `set_staff_mute` | `staff: int`, `mute: bool` | Mutes or unmutes playback of a zero-based staff (all four voices); it stays visible. |
+| `set_instrument_sound` | `staff: int`, `instrument_id: str` | Replaces the staff's instrument with a MuseScore instrument id (`violin`, `alto-saxophone`): sound, name, clef and transposition change, notes stay. Unknown ids are refused. |
 | `set_time_signature` | `numerator: int = 4`, `denominator: int = 4` | Sets the time signature at the current score context. |
 | `set_tempo` | `bpm: float`, `measure: int \| None = None` | Adds a tempo marking (quarter-note BPM) at the cursor, or at the start of `measure`. |
 | `get_style` | `keys: list[str]` | Reads score style settings (Format → Style) by MuseScore's internal key, e.g. `createMultiMeasureRests`. Returns `styles`, and lists under `unknown` the keys MuseScore does not have. |
