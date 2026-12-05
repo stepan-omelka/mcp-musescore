@@ -50,6 +50,8 @@ def test_convert_runs_the_command_line(monkeypatch, tmp_path):
 
     def run(cmd, **kw):
         assert cmd[:2] == ["/opt/ms/mscore", "-o"] and cmd[3] == str(source)
+        # MuseScore names the score inside the file after the file
+        assert Path(cmd[2]).name == "a.mscz"
         Path(cmd[2]).write_bytes(b"zip")
 
     monkeypatch.setattr(launch.subprocess, "run", run)
@@ -67,6 +69,7 @@ def test_a_failed_conversion_never_passes_off_an_old_file(
     monkeypatch.setattr(launch.subprocess, "run", lambda cmd, **kw: None)
     assert launch.convert(source, target) is False
     assert target.read_bytes() == b"old score"
+    assert list(tmp_path.iterdir()) == [target]
 
 
 def test_convert_without_musescore_is_false(monkeypatch, tmp_path):

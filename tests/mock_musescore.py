@@ -110,7 +110,9 @@ class MockScore:
         self.short_names = ["" for _ in range(staves)]
         self.drum_staves: set = set()
         self.muted: set = set()  # staves whose playback is off
-        self.instruments: Dict[int, str] = {}  # staff -> instrument id, when set
+        self.instruments: Dict[
+            int, str
+        ] = {}  # staff -> instrument id, when set
         self.style: Dict[str, Any] = dict(DEFAULT_STYLE)
         self.rehearsal_marks: List[Dict[str, Any]] = []
         self.highlights: List[
@@ -465,6 +467,10 @@ class MockMuseScore:
         return rng
 
     # --- actions -------------------------------------------------------
+
+    def _do_relayout(self, params):
+        self.relayouts = getattr(self, "relayouts", 0) + 1
+        return {"success": True}
 
     def _do_ping(self, params):
         return "pong"
@@ -879,7 +885,9 @@ class MockMuseScore:
         self.score.num_staves += 1
         self.score.part_names.append(params["instrumentId"])
         self.score.short_names.append("")
-        self.score.instruments[self.score.num_staves - 1] = params["instrumentId"]
+        self.score.instruments[self.score.num_staves - 1] = params[
+            "instrumentId"
+        ]
         return {
             "success": True,
             "message": f"Instrument {params['instrumentId']} added",
@@ -2308,8 +2316,7 @@ class MockMuseScore:
             result["startMeasure"] = rng["startMeasure"]
             result["endMeasure"] = rng["endMeasure"]
             result["selection"] = (
-                f"measures {rng['startMeasure']}-{rng['endMeasure']} are now "
-                "selected"
+                f"selected: measures {rng['startMeasure']}-{rng['endMeasure']}"
             )
         self._run_playback_action(self.PLAYBACK_ACTIONS[action])
         return result

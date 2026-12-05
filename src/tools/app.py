@@ -9,6 +9,7 @@ shows them on the user's screen.
 """
 
 import asyncio
+import logging
 import shutil
 import tempfile
 import time
@@ -36,6 +37,8 @@ from ..scorewriter import (
     write_musicxml,
 )
 from .score_file import open_score_path, reopen_in_place
+
+logger = logging.getLogger("MuseScoreMCP.App")
 
 SCORE_SUFFIXES = {
     ".mscz",
@@ -130,6 +133,19 @@ def start_musescore(path: Optional[Path]) -> str:
         ) from e
 
 
+async def refresh_layout(client: MuseScoreClient) -> None:
+    """Have MuseScore lay the open score out again, if the plugin can.
+
+    A score written by MuseScore's command line opens with its lyrics crammed
+    together until the first edit; a full layout fixes that. Plugins too old to
+    know the command are left alone.
+    """
+    try:
+        await client.request("relayout")
+    except ToolError as e:
+        logger.info(f"Could not refresh the layout: {e}")
+
+
 async def open_file(
     client: MuseScoreClient, path: Path, wait_seconds: float
 ) -> Dict[str, Any]:
@@ -154,6 +170,7 @@ async def open_file(
                 raise ToolError(reopened["next_step"])
         else:
             await client.request("openScore", {"path": str(path)})
+        await refresh_layout(client)
         return {"success": True, "path": str(path), "connected": True}
 
     how = await asyncio.to_thread(start_musescore, path)
@@ -164,7 +181,9 @@ async def open_file(
         "launched": how,
         "connected": connected,
     }
-    if not connected:
+    if connected:
+        await refresh_layout(client)
+    else:
         result["next_step"] = plugin_guide()
     return result
 

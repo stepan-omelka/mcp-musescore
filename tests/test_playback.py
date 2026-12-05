@@ -113,6 +113,8 @@ def test_play_from_a_bar_says_it_is_now_selected():
         result = (
             await c.call_tool("play", {"start_measure": 2, "end_measure": 3})
         ).data
-        assert "now selected" in result["selection"]
+        assert result["selection"] == "selected: bars 2-3"
+        one = (await c.call_tool("play", {"start_measure": 2})).data
+        assert one["selection"] == "selected: bar 2"
 
     run_with_mock(scenario)
