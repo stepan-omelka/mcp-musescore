@@ -1,5 +1,7 @@
 """Finding and starting MuseScore."""
 
+from pathlib import Path
+
 import pytest
 
 from src import launch
@@ -47,11 +49,24 @@ def test_convert_runs_the_command_line(monkeypatch, tmp_path):
     monkeypatch.setenv("MUSESCORE_BIN", "/opt/ms/mscore")
 
     def run(cmd, **kw):
-        assert cmd == ["/opt/ms/mscore", "-o", str(target), str(source)]
-        target.write_bytes(b"zip")
+        assert cmd[:2] == ["/opt/ms/mscore", "-o"] and cmd[3] == str(source)
+        Path(cmd[2]).write_bytes(b"zip")
 
     monkeypatch.setattr(launch.subprocess, "run", run)
     assert launch.convert(source, target) is True
+    assert target.read_bytes() == b"zip"
+    assert list(tmp_path.iterdir()) == [target]
+
+
+def test_a_failed_conversion_never_passes_off_an_old_file(
+    monkeypatch, tmp_path
+):
+    source, target = tmp_path / "a.musicxml", tmp_path / "a.mscz"
+    target.write_bytes(b"old score")
+    monkeypatch.setenv("MUSESCORE_BIN", "/opt/ms/mscore")
+    monkeypatch.setattr(launch.subprocess, "run", lambda cmd, **kw: None)
+    assert launch.convert(source, target) is False
+    assert target.read_bytes() == b"old score"
 
 
 def test_convert_without_musescore_is_false(monkeypatch, tmp_path):

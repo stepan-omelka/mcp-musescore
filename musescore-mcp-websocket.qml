@@ -490,12 +490,14 @@ MuseScore {
             togglePlayRepeats: "repeat",
             togglePlayChordSymbols: "play-chord-symbols"
         };
-        if (!curScore) return { error: "No score open" };
         var action = params && params.action;
         if (!action || !playbackActions.hasOwnProperty(action)) {
             return { error: "Unknown playback action " + action + ": use one of " +
                      Object.keys(playbackActions).join(", ") };
         }
+        // The metronome, count-in, repeats and chord symbols are settings of MuseScore, not of a score
+        var global = ["toggleMetronome", "toggleCountIn", "togglePlayRepeats", "togglePlayChordSymbols"];
+        if (!curScore && global.indexOf(action) === -1) return { error: "No score open" };
         var result = { success: true, action: action };
         if (params.startMeasure !== undefined && params.startMeasure !== null) {
             if (action !== "play" && action !== "toggleLoop") {
@@ -504,9 +506,11 @@ MuseScore {
             // A range over every staff: a range on some staves would solo them
             var range = measureRange({ startMeasure: params.startMeasure, endMeasure: params.endMeasure });
             if (!range.valid) return range;
+            // MuseScore plays and loops from the selection, so the bars stay selected afterwards
             selectMeasureRange(range);
             result.startMeasure = range.startMeasure;
             result.endMeasure = range.endMeasure;
+            result.selection = "measures " + range.startMeasure + "-" + range.endMeasure + " are now selected";
         }
         cmd(playbackActions[action]);
         return result;
@@ -1483,30 +1487,45 @@ MuseScore {
         });
     }
 
+    function staffAt(index) {
+        return curScore.staves && curScore.staves[index] ||
+               (typeof curScore.staff === "function" ? curScore.staff(index) : null);
+    }
+
+    // Mute = turn off playback of all four voices of the staff (what the mixer's mute and the staff's
+    // "Play" checkboxes do). The staff stays visible.
     function setStaffMute(params) {
         var validation = validateParams(params, ["staff"]);
         if (!validation.valid) return validation;
-        
+
         return executeWithUndo(function() {
-            var staff = curScore.staves && curScore.staves[params.staff] || 
-                       (typeof curScore.staff === "function" ? curScore.staff(params.staff) : null);
-            
-            if (staff) {
-                staff.invisible = Boolean(params.mute);
-                return { success: true, message: "Staff " + (params.mute ? "muted" : "unmuted") };
-            } else {
-                return { error: "Staff not found" };
-            }
+            var staff = staffAt(params.staff);
+            if (!staff) return { error: "Staff not found" };
+            var play = !params.mute;
+            staff.playbackVoice1 = play;
+            staff.playbackVoice2 = play;
+            staff.playbackVoice3 = play;
+            staff.playbackVoice4 = play;
+            return { success: true, message: "Staff " + (params.mute ? "muted" : "unmuted") };
         });
     }
 
+    // Replace the instrument of the staff's part with a fresh one from MuseScore's instrument list (its sound,
+    // name, clef and transposition change; the notes stay).
     function setInstrumentSound(params) {
         var validation = validateParams(params, ["staff", "instrumentId"]);
         if (!validation.valid) return validation;
-        
+
         return executeWithUndo(function() {
-            cmd("instruments");
-            return { success: true, message: "Instrument dialog opened, manual selection required" };
+            var staff = staffAt(params.staff);
+            if (!staff || !staff.part) return { error: "Staff not found" };
+            var part = staff.part;
+            curScore.replaceInstrument(part, params.instrumentId);
+            if (part.instrumentId !== params.instrumentId) {
+                return { error: "MuseScore has no instrument with the id " + params.instrumentId +
+                         " (ids look like piano, violin, alto-saxophone)" };
+            }
+            return { success: true, message: "Staff " + params.staff + " is now " + params.instrumentId };
         });
     }
 
@@ -2344,6 +2363,15 @@ MuseScore {
         return "symbol " + symbol;
     }
 
+    // A fermata on the staff at the segment, on any of its voices, or null
+    function staffFermata(seg, staffIdx) {
+        var annotations = seg && seg.annotations || [];
+        for (var a = 0; a < annotations.length; a++) {
+            if (annotations[a].name === "Fermata" && Math.floor(annotations[a].track / 4) === staffIdx) return annotations[a];
+        }
+        return null;
+    }
+
     // The fermata over a chord or rest (on its own track), or null
     function fermataOf(element) {
         var seg = element.parent;
@@ -2474,9 +2502,17 @@ MuseScore {
             if (info.kind === "fermata") {
                 // A fermata belongs to the beat (segment) of one staff and voice, so rests get one too; with
                 // pitches, only the chords that have them
-                forEachChordRest(range, voices, function(el, seg) {
+                // One fermata per staff and beat (the first voice there that qualifies), as MuseScore's palette
+                // places it; one of another kind is replaced
+                var done = {};
+                forEachChordRest(range, voices, function(el, seg, staffIdx) {
                     if (pitches && (el.name !== "Chord" || !chordHasPitch(el, pitches))) return;
-                    if (fermataOf(el)) return;
+                    var key = seg.tick + ":" + staffIdx;
+                    if (done[key]) return;
+                    done[key] = true;
+                    var existing = staffFermata(seg, staffIdx);
+                    if (existing && articulationName(existing.symbol) === name) return;
+                    if (existing) removeElement(existing);
                     var cursor = curScore.newCursor();
                     cursor.track = el.track;
                     cursor.rewindToTick(seg.tick);

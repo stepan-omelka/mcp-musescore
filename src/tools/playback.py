@@ -3,6 +3,7 @@
 from typing import Annotated, Literal, Optional
 
 from fastmcp import FastMCP
+from fastmcp.exceptions import ToolError
 
 from ..bars import BAR_HELP, Bar, bar_numbers, send
 from ..client import MuseScoreClient
@@ -35,6 +36,11 @@ def setup_playback_tools(mcp: FastMCP, client: MuseScoreClient) -> None:
     ):
         if start is None and end is None:
             return await client.request("playback", {"action": action})
+        if start is None:
+            raise ToolError(
+                "end_measure needs a start_measure too (without one, playback "
+                "starts from the selection)"
+            )
         bars = await bar_numbers(client)
         first, last = bars.bounds(start, end)
         return await send(
@@ -48,7 +54,8 @@ def setup_playback_tools(mcp: FastMCP, client: MuseScoreClient) -> None:
         description=(
             "Play the score in MuseScore, as its Play button does, so the "
             "user hears it. With start_measure, playback starts at that bar "
-            "(the bars are selected on every staff, so every staff sounds); "
+            "(the bars are selected on every staff, so every staff sounds, and "
+            "stay selected); "
             "without, it starts from the selection or cursor. If the score "
             "is already playing it jumps there and keeps playing. To hear "
             "only some bars over and over, call toggle_loop with them first."

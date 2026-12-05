@@ -1705,11 +1705,26 @@ class MockMuseScore:
         fermata = name in self.FERMATAS
         self._mutating()
         added = 0
-        for _, el in self._marks_in(rng, params.get("pitches"), fermata):
+        done = set()
+        for staff, el in self._marks_in(rng, params.get("pitches"), fermata):
             if fermata:
-                if "fermata" not in el:
-                    el["fermata"] = name
-                    added += 1
+                # One per staff and beat, as the plugin places it: one of
+                # another kind there is replaced
+                key = (staff, el["startTick"])
+                if key in done:
+                    continue
+                done.add(key)
+                there = [
+                    e
+                    for e in self.score.elements[staff]
+                    if e["startTick"] == el["startTick"] and "fermata" in e
+                ]
+                if any(e["fermata"] == name for e in there):
+                    continue
+                for e in there:
+                    del e["fermata"]
+                el["fermata"] = name
+                added += 1
                 continue
             arts = el.setdefault("articulations", [])
             if name not in arts:
@@ -2226,6 +2241,10 @@ class MockMuseScore:
             }
             result["startMeasure"] = rng["startMeasure"]
             result["endMeasure"] = rng["endMeasure"]
+            result["selection"] = (
+                f"measures {rng['startMeasure']}-{rng['endMeasure']} are now "
+                "selected"
+            )
         self._run_playback_action(self.PLAYBACK_ACTIONS[action])
         return result
 

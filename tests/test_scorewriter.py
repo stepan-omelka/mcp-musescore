@@ -280,3 +280,28 @@ def test_hyphenated_lyrics_continue_as_middle_and_end():
         "end",
         "single",
     ]
+
+
+def test_staccatissimo_variants_map_to_musicxml_wedge_and_stroke():
+    tree = build_musicxml(
+        parts=[
+            {
+                "instrument": "flute",
+                "measures": [
+                    [
+                        {"pitch": 72, "articulations": ["staccatissimo_wedge"]},
+                        {
+                            "pitch": 72,
+                            "articulations": ["staccatissimo_stroke"],
+                        },
+                    ]
+                ],
+            }
+        ]
+    )
+    marks = [
+        [a.tag for a in n.findall("notations/articulations/*")]
+        for n in notes(tree)
+        if n.find("rest") is None
+    ]
+    assert marks == [["staccatissimo"], ["spiccato"]]

@@ -2608,3 +2608,24 @@ def test_an_unknown_articulation_is_refused():
         JAZZ,
     )
     assert "Unknown articulation wobble" in str(results[0]["result"])
+
+
+def test_staff_mute_and_instrument_sound_change_the_staff(tmp_path):
+    results = run(
+        [
+            {"action": "setStaffMute", "params": {"staff": 0, "mute": True}},
+            {
+                "action": "setInstrumentSound",
+                "params": {"staff": 0, "instrumentId": "violin"},
+            },
+            {
+                "action": "setInstrumentSound",
+                "params": {"staff": 0, "instrumentId": "no-such-instrument"},
+            },
+        ],
+        JAZZ,
+        out=tmp_path / "out.mscz",
+    )
+    assert results[0]["result"]["success"] is True
+    assert results[1]["result"]["success"] is True
+    assert "no instrument" in results[2]["result"]["error"]

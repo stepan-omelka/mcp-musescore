@@ -97,3 +97,22 @@ def test_the_plugin_refuses_measures_for_pause():
         assert "Only play and toggleLoop" in str(reply)
 
     run_with_mock(scenario)
+
+
+def test_end_measure_without_start_measure_is_refused():
+    async def scenario(c, mock):
+        with pytest.raises(ToolError, match="needs a start_measure"):
+            await c.call_tool("play", {"end_measure": 3})
+        assert mock.score.playback["state"] == "stopped"
+
+    run_with_mock(scenario)
+
+
+def test_play_from_a_bar_says_it_is_now_selected():
+    async def scenario(c, mock):
+        result = (
+            await c.call_tool("play", {"start_measure": 2, "end_measure": 3})
+        ).data
+        assert "now selected" in result["selection"]
+
+    run_with_mock(scenario)

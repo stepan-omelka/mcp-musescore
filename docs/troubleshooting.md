@@ -42,3 +42,6 @@
 - **Selection persistence**: Some operations may affect current selection
 - **Measure-repeat signs**: not available to plugins, hence the [file edit](drum-charts.md#how-measure-repeat-signs-are-applied)
 - **Voltas**: no dedicated plugin API; `add_volta` is experimental
+
+## Security
+- **The plugin's WebSocket server listens on every network interface, without authentication.** MuseScore's plugin API (`api.websocketserver.listen`) binds `QHostAddress::Any` and offers no way to restrict it, so while the plugin runs, anything that can reach port 8765 on your computer can edit, save and export the open score (and export copies to any path MuseScore may write to). On a shared or public network, block incoming connections to port 8765 in your firewall (macOS: System Settings → Network → Firewall), or stop the plugin when you're done.

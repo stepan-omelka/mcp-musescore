@@ -67,6 +67,16 @@ def test_fingerprint_ignores_position_in_score_and_lyrics():
     )
 
 
+def test_a_fermata_makes_a_bar_different():
+    from src.utils.repetition import core_fingerprint
+
+    plain = bar_elements(1, "A")
+    held = bar_elements(2, "A")
+    held[-1]["fermata"] = "fermata"
+    assert measure_fingerprint(plain, 0) != measure_fingerprint(held, BAR)
+    assert core_fingerprint(plain, 0) != core_fingerprint(held, BAR)
+
+
 def test_one_bar_repeat_on_one_staff_only():
     result = find_repeats(measures("ABBC", "EFGH"))
     assert result["measure_repeats"] == [

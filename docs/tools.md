@@ -70,8 +70,8 @@ MuseScore's own playback, as its toolbar does it, so the user hears the score. M
 
 ## Staves & Instruments
 - `add_instrument(instrument_id)` - Add a staff/instrument
-- `set_staff_mute(staff, mute)` - Mute or unmute a staff
-- `set_instrument_sound(staff, instrument_id)` - Change a staff's sound
+- `set_staff_mute(staff, mute)` - Mute or unmute a staff's playback (all four voices); the staff stays visible
+- `set_instrument_sound(staff, instrument_id)` - Replace the staff's instrument with one from MuseScore's list (e.g. `violin`, `alto-saxophone`): its sound, name, clef and transposition change, the notes stay. An unknown id is refused
 
 ## Highlighting & Coloring
 - `highlight_notes(start_measure, end_measure, first_staff, last_staff, drums, pitches, start_beat, end_beat, color, opacity)` - Highlighter-pen box around individual hits: as wide as the note, as tall as the whole staff (taller if the note sits above or below it). Pick notes in a chord by drum name (`drums=["crash"]`, `["kick", "snare"]`, `["hi-hat"]`, `["ride"]`, `["tom"]`) or MIDI pitch. Hits close enough to touch share one box

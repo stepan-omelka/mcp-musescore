@@ -305,7 +305,7 @@ def process_element(element: Dict[str, Any]) -> str:
                     lyric_str = f'^"{safe_texts}"'
 
             if not notes:
-                return f"r{lily_duration}{lyric_str}"
+                return f"r{lily_duration}{marks}{lyric_str}"
 
             lily_notes = []
             tied = []  # per note: tied to the next note (written as "~" in LilyPond)
@@ -319,7 +319,7 @@ def process_element(element: Dict[str, Any]) -> str:
                     tied.append(bool(note.get("tieForward")))
 
             if not lily_notes:
-                return f"r{lily_duration}{lyric_str}"
+                return f"r{lily_duration}{marks}{lyric_str}"
             elif len(lily_notes) == 1:
                 tie = "~" if tied[0] else ""
                 return f"{lily_notes[0]}{lily_duration}{tie}{marks}{lyric_str}"
