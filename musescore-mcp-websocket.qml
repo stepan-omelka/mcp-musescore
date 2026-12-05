@@ -1,5 +1,6 @@
 import QtQuick 2.9
 import MuseScore 3.0
+import FileIO 3.0
 
 MuseScore {
     id: root
@@ -9,6 +10,10 @@ MuseScore {
     version: "2.0"
     
     property var clientConnections: []
+    // The password the MCP server keeps in ~/.musescore-mcp/token (read on demand, see authError)
+    property string authToken: ""
+
+    FileIO { id: tokenFile }
     property var selectionState: ({
         startStaff: 0,
         endStaff: 1,
@@ -20,10 +25,45 @@ MuseScore {
     // WEBSOCKET & MESSAGE PROCESSING
     // ========================================
 
+    // The server's password, from ~/.musescore-mcp/token, or "" if there is no such file. The server makes the file;
+    // the WebSocket server listens on every network interface, so commands without the password are refused.
+    function readToken() {
+        tokenFile.source = tokenFile.homePath() + "/.musescore-mcp/token";
+        if (!tokenFile.exists())
+            return "";
+        var text = tokenFile.read();
+        return text ? String(text).replace(/\s+/g, "") : "";
+    }
+
+    // Why a command must be refused, or "" if it carries the right password. The file is read again when the
+    // password does not match, so a new password made by the server works without restarting the plugin.
+    function authError(command) {
+        var given = (command && typeof command.token === "string") ? command.token : "";
+        if (!given)
+            return "Refused: the command has no password. Update the MuseScore MCP server.";
+        if (authToken !== "" && given === authToken)
+            return "";
+        authToken = readToken();
+        if (authToken === "")
+            return "Refused: there is no password file (~/.musescore-mcp/token). Start the MuseScore MCP server, "
+                + "which makes it.";
+        return given === authToken ? "" : "Refused: wrong password.";
+    }
+
     function processMessage(message, clientId) {
-        console.log("Received message: " + message);
         try {
             var command = JSON.parse(message);
+            // Not the whole message: it holds the password
+            console.log("Received command: " + command.action);
+            var refusal = authError(command);
+            if (refusal) {
+                api.websocketserver.send(clientId, JSON.stringify({
+                    status: "error",
+                    unauthorized: true,
+                    message: refusal
+                }));
+                return;
+            }
             var result = processCommand(command);
             api.websocketserver.send(clientId, JSON.stringify({
                 status: "success",

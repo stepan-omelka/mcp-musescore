@@ -13,7 +13,14 @@ from typing import Any, Dict, Optional
 import websockets
 from fastmcp.exceptions import ToolError
 
-from ..guide import PLUGIN_STEPS, PLUGIN_TITLE, guide, show_popup
+from ..auth import load_token, token_path
+from ..guide import (
+    PASSWORD_STEPS,
+    PLUGIN_STEPS,
+    PLUGIN_TITLE,
+    guide,
+    show_popup,
+)
 
 logger = logging.getLogger("MuseScoreMCP.Client")
 
@@ -26,6 +33,19 @@ NOT_CONNECTED = guide(
     PLUGIN_STEPS,
 )
 """The error when the plugin's server cannot be reached."""
+
+
+def refused_message() -> str:
+    """Explain a command the plugin refused for a wrong or missing password.
+
+    Returns:
+        message (str): What happened and the steps that fix it.
+    """
+    return guide(
+        "MuseScore's plugin refused the command: it did not get the right "
+        f"password. The server and the plugin share it in {token_path()}.",
+        PASSWORD_STEPS,
+    )
 
 
 def unwrap_result(response: dict) -> dict:
@@ -74,6 +94,8 @@ class MuseScoreClient:
         websocket (Optional[ClientConnection]): The open connection, or None
             when not connected.
         timeout (float): Seconds to wait for the plugin's reply.
+        token (Optional[str]): The password sent with every command, or None to
+            read (or make) it from ~/.musescore-mcp/token on first use.
 
     Example:
         >>> client = MuseScoreClient()
@@ -88,6 +110,7 @@ class MuseScoreClient:
         host: str = "localhost",
         port: int = 8765,
         timeout: Optional[float] = None,
+        token: Optional[str] = None,
     ) -> None:
         """Prepare a client for the plugin; it connects on first use.
 
@@ -96,6 +119,8 @@ class MuseScoreClient:
             port (int): The port the plugin's server listens on.
             timeout (Optional[float]): Seconds to wait for a reply. Defaults to
                 $MUSESCORE_TIMEOUT, or DEFAULT_TIMEOUT when that is not set.
+            token (Optional[str]): The password the plugin expects. Defaults to
+                the one in ~/.musescore-mcp/token, made on first use.
         """
         self.uri = f"ws://{host}:{port}"
         self.websocket = None
@@ -104,6 +129,7 @@ class MuseScoreClient:
             if timeout is not None
             else float(os.environ.get("MUSESCORE_TIMEOUT", DEFAULT_TIMEOUT))
         )
+        self.token = token
         self._lock: Optional[asyncio.Lock] = None
         self._lock_loop: Optional[asyncio.AbstractEventLoop] = None
 
@@ -195,8 +221,13 @@ class MuseScoreClient:
         if params is None:
             params = {}
 
+        if not self.token:
+            # Read on first use, not at import, so importing the server writes nothing
+            self.token = load_token()
         command = {"action": action, "params": params}
-        payload = json.dumps(command)
+        # The password is left out of the log
+        shown = json.dumps(command)
+        payload = json.dumps({**command, "token": self.token})
 
         last_error: Optional[str] = None
         for attempt in range(2):
@@ -210,7 +241,7 @@ class MuseScoreClient:
                 return {"error": NOT_CONNECTED}
 
             try:
-                logger.info(f"Sending command: {payload}")
+                logger.info(f"Sending command: {shown}")
                 await websocket.send(payload)
             except Exception as e:
                 # Not sent, so it is safe to try again on a fresh connection
@@ -242,7 +273,12 @@ class MuseScoreClient:
                     "the score before repeating it."
                 }
             logger.info(f"Received response: {response}")
-            return json.loads(response)
+            reply = json.loads(response)
+            if isinstance(reply, dict) and reply.get("unauthorized"):
+                # Only the user can fix this: show them the steps too
+                show_popup("MuseScore refused the password", PASSWORD_STEPS)
+                return {**reply, "message": refused_message()}
+            return reply
 
         return {"error": f"{NOT_CONNECTED} ({last_error})"}
 

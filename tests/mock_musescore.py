@@ -277,8 +277,13 @@ class MockScore:
 class MockMuseScore:
     """Command dispatcher plus a WebSocket handler."""
 
-    def __init__(self, score: Optional[MockScore] = None):
+    def __init__(
+        self, score: Optional[MockScore] = None, token: Optional[str] = None
+    ):
         self.score = score or MockScore()
+        self.token = (
+            token  # the password the plugin expects; None skips the check
+        )
         self.history: List[MockScore] = []
         self.port: Optional[int] = None
         self.commands: List[Dict[str, Any]] = []
@@ -298,6 +303,16 @@ class MockMuseScore:
     def handle_message(self, message: str) -> Dict[str, Any]:
         try:
             command = json.loads(message)
+            if (
+                self.token is not None
+                and command.pop("token", None) != self.token
+            ):
+                return {
+                    "status": "error",
+                    "unauthorized": True,
+                    "message": "Refused: wrong password.",
+                }
+            command.pop("token", None)
             self.commands.append(command)
             return {
                 "status": "success",

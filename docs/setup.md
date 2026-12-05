@@ -24,6 +24,8 @@ If you work from a clone of this repository, a symlink keeps the plugin up to da
 ln -sfn "$PWD/musescore-mcp-websocket.qml" ~/Documents/MuseScore4/Plugins/musescore-mcp-websocket.qml
 ```
 
+The server and the plugin share a password that the server makes by itself in `~/.musescore-mcp/token`, so there is nothing to set up. Keep the plugin copy as new as the server: an older copy doesn't know the password (see [Security](troubleshooting.md#security)).
+
 ### 2. Enable the Plugin in MuseScore
 
 1. Open MuseScore
@@ -138,7 +140,7 @@ These steps were tested on Ubuntu with the MuseScore Studio 4.7 AppImage.
    ~/.local/bin/MuseScore-Studio-*.AppImage
    ```
 
-   The plugins folder is `~/Documents/MuseScore4/Plugins`. If you installed MuseScore with Snap or Flatpak, it may be elsewhere: check **Edit → Preferences → Folders → Plugins**, and use that folder in the symlink command of step 1.
+   The plugins folder is `~/Documents/MuseScore4/Plugins`. If you installed MuseScore with Snap or Flatpak, it may be elsewhere: check **Edit → Preferences → Folders → Plugins**, and use that folder in the symlink command of step 1. A Snap MuseScore also sees a home folder of its own (`~/snap/mscore/current`), so link the password file there too after the server has made it: `mkdir -p ~/snap/mscore/current/.musescore-mcp && ln -sfn ~/.musescore-mcp/token ~/snap/mscore/current/.musescore-mcp/token`.
 
 2. **Plugin**: link it from your clone, then enable it as in step 2:
 

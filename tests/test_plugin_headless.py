@@ -2629,3 +2629,27 @@ def test_staff_mute_and_instrument_sound_change_the_staff(tmp_path):
     assert results[0]["result"]["success"] is True
     assert results[1]["result"]["success"] is True
     assert "no instrument" in results[2]["result"]["error"]
+
+
+def test_the_plugin_checks_the_password_file():
+    token = "x" * 43
+    results = run(
+        [
+            {"action": "harnessAuth", "params": {"token": token}},
+            {"action": "harnessAuth", "params": {"token": "wrong"}},
+            {"action": "harnessAuth", "params": {}},
+        ],
+        JAZZ,
+        home_files={".musescore-mcp/token": token + "\n"},
+    )
+    refusals = [entry["result"]["refusal"] for entry in results]
+    assert refusals[0] == ""
+    assert "wrong password" in refusals[1]
+    assert "no password" in refusals[2]
+
+
+def test_the_plugin_refuses_everything_without_a_password_file():
+    results = run(
+        [{"action": "harnessAuth", "params": {"token": "anything"}}], JAZZ
+    )
+    assert "no password file" in results[0]["result"]["refusal"]
