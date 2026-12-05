@@ -8,6 +8,7 @@ A Model Context Protocol (MCP) server that provides programmatic control over Mu
 
 Ask Claude in plain language; it picks the tools. For example:
 
+- **Start from nothing**: "Write a short waltz for flute and piano" creates the score file, opens MuseScore with it and fills it in. Claude launches MuseScore and opens or creates scores itself; the one click left to you is starting the plugin, and a popup tells you when.
 - **Compose and edit**: "Write a C major arpeggio in bar 3", "Add the lyrics 'Twin-kle twin-kle' from bar 1", "Set the tempo to 90 at bar 17".
 - **Read large scores**: the score is read 16 bars at a time as compact LilyPond, optionally only some staves, so even a 20-staff score fits.
 - **Compress a score with repeats**: "Find the repeated passages and put them between repeat barlines". The server finds bars and passages that repeat, adds repeat barlines, 1st/2nd endings and play counts, and removes the duplicate bars.

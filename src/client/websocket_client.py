@@ -13,14 +13,17 @@ from typing import Any, Dict, Optional
 import websockets
 from fastmcp.exceptions import ToolError
 
+from ..guide import PLUGIN_STEPS, PLUGIN_TITLE, guide, show_popup
+
 logger = logging.getLogger("MuseScoreMCP.Client")
 
 DEFAULT_TIMEOUT = 60.0
 """Seconds to wait for the plugin's reply; MUSESCORE_TIMEOUT overrides it."""
 
-NOT_CONNECTED = (
-    "Not connected to MuseScore. Open MuseScore with a score and start the "
-    "plugin from Plugins → MuseScore API Server, then try again."
+NOT_CONNECTED = guide(
+    "MuseScore's plugin can't be reached: MuseScore isn't open, or the "
+    f"{PLUGIN_TITLE} plugin isn't running.",
+    PLUGIN_STEPS,
 )
 """The error when the plugin's server cannot be reached."""
 
@@ -201,6 +204,9 @@ class MuseScoreClient:
                 await self.connect()
             websocket = self.websocket  # None if connecting failed
             if websocket is None:
+                # The user has to act: show them the steps too, not only the
+                # assistant (at most one popup every few minutes)
+                show_popup(f"Start the {PLUGIN_TITLE} plugin", PLUGIN_STEPS)
                 return {"error": NOT_CONNECTED}
 
             try:

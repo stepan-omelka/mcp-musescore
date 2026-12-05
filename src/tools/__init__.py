@@ -1,5 +1,6 @@
 """MCP tools for MuseScore operations."""
 
+from .app import setup_app_tools
 from .connection import setup_connection_tools
 from .formatting import setup_formatting_tools
 from .navigation import setup_navigation_tools
@@ -14,6 +15,7 @@ from .style import setup_style_tools
 from .time_tempo import setup_time_tempo_tools
 
 __all__ = [
+    "setup_app_tools",
     "setup_connection_tools",
     "setup_navigation_tools",
     "setup_notes_measures_tools",
