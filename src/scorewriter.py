@@ -310,12 +310,19 @@ def _write_note(
     fifths: int,
     where: str,
     chromatic: int = 0,
+    state: Optional[Dict[str, Any]] = None,
 ) -> Fraction:
     """Append one note, chord or rest; return its length.
 
     Pitches are concert (sounding) pitches. On a transposing instrument
     (chromatic != 0) they are written transposed, spelled in the written key.
+    `state` carries what the voice's previous note left open: the pitches tied
+    into this one ("tied", which get a tie stop) and whether its lyric ended
+    with a hyphen ("hyphen", so this syllable is "middle" or "end").
     """
+    state = state if state is not None else {}
+    tied_in = state.get("tied", set())
+    tied_out = set()
     length = parse_duration(event.get("duration", "1/4"))
     kind, dots = note_type(length)
     pitches = event.get("pitches")
@@ -342,11 +349,13 @@ def _write_note(
         note = _sub(measure, "note")
         if n:
             _sub(note, "chord")
+        midi = None
         if pitch is None:
             _sub(note, "rest")
         else:
             if chromatic:
                 pitch = midi_of(pitch) - chromatic
+            midi = midi_of(pitch)
             step, alter, octave = spell(pitch, fifths)
             p = _sub(note, "pitch")
             _sub(p, "step", step)
@@ -354,17 +363,25 @@ def _write_note(
                 _sub(p, "alter", alter)
             _sub(p, "octave", octave)
         _sub(note, "duration", int(length * 4 * DIVISIONS))
-        if pitch is not None and event.get("tie"):
+        tie_stop = midi is not None and midi in tied_in
+        tie_start = midi is not None and bool(event.get("tie"))
+        if tie_stop:
+            _sub(note, "tie", type="stop")
+        if tie_start:
             _sub(note, "tie", type="start")
+            tied_out.add(midi)
         _sub(note, "voice", voice)
         _sub(note, "type", kind)
         for _ in range(dots):
             _sub(note, "dot")
         _sub(note, "staff", staff)
         notations = None
-        if pitch is not None and event.get("tie"):
+        if tie_stop or tie_start:
             notations = _sub(note, "notations")
-            _sub(notations, "tied", type="start")
+            if tie_stop:
+                _sub(notations, "tied", type="stop")
+            if tie_start:
+                _sub(notations, "tied", type="start")
         if n == 0 and marks:
             notations = (
                 notations if notations is not None else _sub(note, "notations")
@@ -387,8 +404,14 @@ def _write_note(
             lyric = _sub(note, "lyric", number=1)
             text = str(event["lyric"])
             hyphen = text.endswith("-")
-            _sub(lyric, "syllabic", "begin" if hyphen else "single")
+            if state.get("hyphen"):
+                syllabic = "middle" if hyphen else "end"
+            else:
+                syllabic = "begin" if hyphen else "single"
+            _sub(lyric, "syllabic", syllabic)
             _sub(lyric, "text", text.rstrip("-"))
+            state["hyphen"] = hyphen
+    state["tied"] = tied_out
     return length
 
 
@@ -467,6 +490,8 @@ def build_musicxml(
         part_el = _sub(root, "part", id=f"P{i}")
         n_staves = len(part.instrument.clefs)
         written_fifths = written_key(fifths, part.instrument.chromatic)
+        # Per (staff, voice): ties and hyphenated lyrics left open by its last note
+        states: Dict[Tuple[int, int], Dict[str, Any]] = {}
         if part.instrument.clefs == ("PERC",) and any(
             bar for staff in part.staves for bar in staff
         ):
@@ -542,6 +567,7 @@ def build_musicxml(
                                 written_fifths,
                                 where,
                                 part.instrument.chromatic,
+                                states.setdefault((s, v), {}),
                             )
                             for e in events
                         ),
@@ -563,6 +589,7 @@ def build_musicxml(
                                 (s - 1) * 4 + v + 1,
                                 written_fifths,
                                 where,
+                                state=states.setdefault((s, v), {}),
                             )
             if m == total - 1:
                 barline = _sub(measure, "barline", location="right")

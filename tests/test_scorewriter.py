@@ -233,3 +233,50 @@ def test_the_document_is_well_formed(tmp_path):
         ET.fromstring(text.split("\n", 2)[2]).findtext("work/work-title")
         == "A & B"
     )
+
+
+def test_ties_are_closed_on_the_next_note_across_the_barline():
+    tree = build_musicxml(
+        parts=[
+            {
+                "instrument": "flute",
+                "measures": [
+                    [
+                        {"pitch": 72, "duration": "1/2"},
+                        {"pitches": [72, 76], "duration": "1/2", "tie": True},
+                    ],
+                    [{"pitches": [72, 79], "duration": "1/1"}],
+                ],
+            }
+        ]
+    )
+    played = [n for n in notes(tree) if n.find("rest") is None]
+    ties = [[t.get("type") for t in n.findall("tie")] for n in played]
+    assert ties == [[], ["start"], ["start"], ["stop"], []]
+    assert [
+        t.get("type") for t in one(played[3], "notations").findall("tied")
+    ] == ["stop"]
+
+
+def test_hyphenated_lyrics_continue_as_middle_and_end():
+    tree = build_musicxml(
+        parts=[
+            {
+                "instrument": "voice",
+                "measures": [
+                    [
+                        {"pitch": 60, "lyric": "Glo-"},
+                        {"pitch": 62, "lyric": "ri-"},
+                        {"pitch": 64, "lyric": "a"},
+                        {"pitch": 65, "lyric": "sing"},
+                    ]
+                ],
+            }
+        ]
+    )
+    assert [n.findtext("lyric/syllabic") for n in notes(tree)] == [
+        "begin",
+        "middle",
+        "end",
+        "single",
+    ]

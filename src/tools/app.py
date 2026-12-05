@@ -9,6 +9,8 @@ shows them on the user's screen.
 """
 
 import asyncio
+import shutil
+import tempfile
 import time
 from pathlib import Path
 from typing import Annotated, Any, Dict, List, Optional, cast
@@ -329,10 +331,18 @@ def setup_app_tools(mcp: FastMCP, client: MuseScoreClient) -> None:
             raise ToolError(
                 f"{target} already exists; pass overwrite=True to replace it"
             )
+        target.parent.mkdir(parents=True, exist_ok=True)
+        # For a .mscz, the MusicXML is written in a folder of its own, so a
+        # file of the user's with the same name is never touched
+        workdir = (
+            Path(tempfile.mkdtemp(prefix="mcp-score-"))
+            if target.suffix.lower() == ".mscz"
+            else None
+        )
         xml = (
-            target
-            if target.suffix.lower() != ".mscz"
-            else target.with_suffix(".musicxml")
+            workdir / target.with_suffix(".musicxml").name
+            if workdir
+            else target
         )
         try:
             write_musicxml(
@@ -346,23 +356,41 @@ def setup_app_tools(mcp: FastMCP, client: MuseScoreClient) -> None:
                 measures=measures,
             )
         except ScoreSpecError as e:
+            if workdir:
+                shutil.rmtree(workdir, ignore_errors=True)
             raise ToolError(str(e)) from e
         result: Dict[str, Any] = {"success": True}
-        made = xml
-        if xml != target:
-            if await asyncio.to_thread(launch.convert, xml, target):
-                xml.unlink()
-                made = target
-            else:
-                result["note"] = (
-                    "MuseScore's command line could not make the .mscz, so the "
-                    f"score was saved as {xml.name}; save it as .mscz in MuseScore"
-                )
+        made = target
+        if workdir:
+            try:
+                converted = await asyncio.to_thread(launch.convert, xml, target)
+                if not converted:
+                    made = target.with_suffix(".musicxml")
+                    if made.exists() and not overwrite:
+                        made = unused_name(made)
+                    shutil.copy(xml, made)
+                    result["note"] = (
+                        "MuseScore's command line could not make the .mscz, so "
+                        f"the score was saved as {made.name}; save it as .mscz "
+                        "in MuseScore"
+                    )
+            finally:
+                shutil.rmtree(workdir, ignore_errors=True)
         result["path"] = str(made)
         if open_in_musescore:
             opened = await open_file(client, made, wait_seconds)
             result.update({k: v for k, v in opened.items() if k != "path"})
         return result
+
+
+def unused_name(path: Path) -> Path:
+    """Return path, or "name (2).ext", "name (3).ext"... if it is taken."""
+    n = 2
+    candidate = path
+    while candidate.exists():
+        candidate = path.with_name(f"{path.stem} ({n}){path.suffix}")
+        n += 1
+    return candidate
 
 
 def checked_path(path: str) -> Path:

@@ -237,6 +237,32 @@ def test_create_score_keeps_the_musicxml_when_it_cannot_convert(
     assert fake_app["launch"] == []
 
 
+def test_create_score_never_touches_a_musicxml_of_the_same_name(
+    fake_app, tmp_path
+):
+    mine = tmp_path / "Tune.musicxml"
+    mine.write_text("mine")
+    fake_app["convert_works"] = False
+
+    async def scenario(c):
+        result = (
+            await c.call_tool(
+                "create_score",
+                {
+                    "path": str(tmp_path / "Tune.mscz"),
+                    "parts": MELODY,
+                    "open_in_musescore": False,
+                },
+            )
+        ).data
+        assert result["path"] == str(tmp_path / "Tune (2).musicxml")
+
+    run_without_plugin(scenario)
+    assert mine.read_text() == "mine"
+    ((source, _),) = fake_app["convert"]
+    assert source.parent != tmp_path and not source.parent.exists()
+
+
 def test_create_score_refuses_to_overwrite_and_bad_music(fake_app, tmp_path):
     existing = tmp_path / "Old.musicxml"
     existing.write_text("old")
