@@ -57,6 +57,21 @@ def _ticks(duration: Dict[str, int]) -> int:
     return WHOLE_NOTE_TICKS * duration["numerator"] // duration["denominator"]
 
 
+KNOWN_INSTRUMENTS = {
+    "piano",
+    "electric-piano",
+    "violin",
+    "viola",
+    "violoncello",
+    "flute",
+    "alto-saxophone",
+    "acoustic-guitar",
+    "drumset",
+    "voice",
+}
+"""Instrument ids the mock's setInstrumentSound accepts, a few of MuseScore's."""
+
+
 class MockScore:
     def __init__(
         self, staves: int = 1, measures: int = 4, title: str = "Mock Score"
@@ -94,6 +109,8 @@ class MockScore:
         self.part_names = [f"Part {i + 1}" for i in range(staves)]
         self.short_names = ["" for _ in range(staves)]
         self.drum_staves: set = set()
+        self.muted: set = set()  # staves whose playback is off
+        self.instruments: Dict[int, str] = {}  # staff -> instrument id, when set
         self.style: Dict[str, Any] = dict(DEFAULT_STYLE)
         self.rehearsal_marks: List[Dict[str, Any]] = []
         self.highlights: List[
@@ -860,9 +877,43 @@ class MockMuseScore:
         self._mutating()
         self.score.elements[self.score.num_staves] = []
         self.score.num_staves += 1
+        self.score.part_names.append(params["instrumentId"])
+        self.score.short_names.append("")
+        self.score.instruments[self.score.num_staves - 1] = params["instrumentId"]
         return {
             "success": True,
             "message": f"Instrument {params['instrumentId']} added",
+        }
+
+    def _do_setStaffMute(self, params):
+        if err := self._missing(params, ["staff"]):
+            return err
+        if not 0 <= params["staff"] < self.score.num_staves:
+            return {"error": "Staff not found"}
+        self._mutating()
+        if params.get("mute"):
+            self.score.muted.add(params["staff"])
+        else:
+            self.score.muted.discard(params["staff"])
+        state = "muted" if params.get("mute") else "unmuted"
+        return {"success": True, "message": f"Staff {state}"}
+
+    def _do_setInstrumentSound(self, params):
+        if err := self._missing(params, ["staff", "instrumentId"]):
+            return err
+        if not 0 <= params["staff"] < self.score.num_staves:
+            return {"error": "Staff not found"}
+        if params["instrumentId"] not in KNOWN_INSTRUMENTS:
+            return {
+                "error": "MuseScore has no instrument with the id "
+                + params["instrumentId"]
+                + " (ids look like piano, violin, alto-saxophone)"
+            }
+        self._mutating()
+        self.score.instruments[params["staff"]] = params["instrumentId"]
+        return {
+            "success": True,
+            "message": f"Staff {params['staff']} is now {params['instrumentId']}",
         }
 
     def _do_setTimeSignature(self, params):
