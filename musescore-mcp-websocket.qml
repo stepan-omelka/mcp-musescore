@@ -87,6 +87,7 @@ MuseScore {
             case "syncStateToSelection":    return syncStateToSelection();
             case "ping":                    return "pong";
             case "relayout":                return relayout();
+            case "quitMuseScore":           return quitMuseScore();
             case "undo":                    return undo();
             case "goToBeginningOfScore":    return goToBeginningOfScore();
             case "processSequence":         return processSequence(command.params);
@@ -1363,8 +1364,10 @@ MuseScore {
             var skippedCount = 0;
             var previous = null;  // last syllable placed: { lyric, tick, hyphen }
 
+            var visited = null;  // tick of the last element the loop looked at
             while (cursor.element && lyricsArray.length > 0) {
                 var element = cursor.element;
+                visited = cursor.tick;
 
                 if (element.type === Element.CHORD || element.name === "Chord") {
                     var text = String(lyricsArray.shift());
@@ -1395,11 +1398,12 @@ MuseScore {
                 if (!cursor.next()) break;
             }
             
-            // Past the last note of the score there is no element: stay on the last one visited
-            var lastTick = cursor.tick;
-            if (!cursor.element && cursor.prev()) lastTick = cursor.tick;
+            // Past the last note of the score there is no element: go back to the last one visited
+            if (!cursor.element && visited !== null) {
+                cursor.rewindToTick(visited);
+            }
             var finalElement = processElement(cursor.element) || { durationTicks: 0 };
-            var finalTick = lastTick;
+            var finalTick = cursor.element ? cursor.tick : (visited !== null ? visited : selectionState.startTick);
             var staffIdx = cursor.staffIdx;
             
             selectionState = {
@@ -2230,6 +2234,13 @@ MuseScore {
         curScore.startCmd();
         curScore.doLayout(fraction(0, 1), fraction(curScore.lastSegment.tick, 1920));
         curScore.endCmd();
+        return { success: true };
+    }
+
+    // Quit MuseScore, as its Quit menu item does (restart_musescore saves the score first). MuseScore still asks
+    // about other unsaved scores.
+    function quitMuseScore() {
+        cmd("quit");
         return { success: true };
     }
 

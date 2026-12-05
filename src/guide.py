@@ -41,8 +41,9 @@ PASSWORD_STEPS = [
     "Copy musescore-mcp-websocket.qml from the MCP server's folder into your "
     "MuseScore Plugins folder again (usually Documents/MuseScore4/Plugins), "
     "replacing the old copy: older copies don't know the password.",
-    f"In MuseScore, close the {PLUGIN_TITLE} plugin window and choose "
-    f"Plugins → {PLUGIN_TITLE} again.",
+    "Quit MuseScore and open it again (it keeps the old plugin until it "
+    f"restarts; the assistant can do this with restart_musescore), then "
+    f"choose Plugins → {PLUGIN_TITLE}.",
     "If it still fails, delete the file ~/.musescore-mcp/token and restart "
     "the MCP server (restart Claude); it makes a new password.",
     "Tell the assistant to try again.",

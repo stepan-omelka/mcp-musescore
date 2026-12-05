@@ -300,6 +300,7 @@ class MockMuseScore:
         self, score: Optional[MockScore] = None, token: Optional[str] = None
     ):
         self.score = score or MockScore()
+        self.running = True  # False once quitMuseScore was sent
         self.token = (
             token  # the password the plugin expects; None skips the check
         )
@@ -316,8 +317,14 @@ class MockMuseScore:
         return f"ws://127.0.0.1:{self.port}"
 
     async def handler(self, websocket) -> None:
+        if not self.running:  # MuseScore has quit: nothing answers
+            await websocket.close()
+            return
         async for message in websocket:
             await websocket.send(json.dumps(self.handle_message(message)))
+            if not self.running:
+                await websocket.close()
+                return
 
     def handle_message(self, message: str) -> Dict[str, Any]:
         try:
@@ -467,6 +474,10 @@ class MockMuseScore:
         return rng
 
     # --- actions -------------------------------------------------------
+
+    def _do_quitMuseScore(self, params):
+        self.running = False
+        return {"success": True}
 
     def _do_relayout(self, params):
         self.relayouts = getattr(self, "relayouts", 0) + 1

@@ -132,6 +132,38 @@ def launch(path: Optional[Path] = None) -> str:
     return f"started {binary}"
 
 
+def is_running() -> bool:
+    """Whether a MuseScore process is running on this computer.
+
+    Looks for the app's executable with pgrep (macOS, Linux) or tasklist
+    (Windows). When that can't be checked, says False.
+
+    Returns:
+        running (bool): Whether MuseScore runs.
+    """
+    try:
+        if system() == "Windows":
+            out = subprocess.run(
+                ["tasklist", "/FI", "IMAGENAME eq MuseScore4.exe"],
+                capture_output=True,
+                text=True,
+                check=False,
+            ).stdout
+            return "MuseScore4.exe" in out
+        bundle = find_app_bundle() if system() == "Darwin" else None
+        pattern = (
+            f"{bundle}/Contents/MacOS/"
+            if bundle
+            else os.path.basename(find_musescore() or "mscore")
+        )
+        found = subprocess.run(
+            ["pgrep", "-f", pattern], capture_output=True, check=False
+        )
+        return found.returncode == 0
+    except OSError:
+        return False
+
+
 def convert(source: Path, target: Path, timeout: float = 120) -> bool:
     """Convert a score file with MuseScore's command line (e.g. to .mscz).
 

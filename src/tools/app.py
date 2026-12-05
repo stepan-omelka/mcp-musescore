@@ -69,6 +69,32 @@ SCORE_SUFFIXES = {
 
 POLL_SECONDS = 2.0
 
+QUIT_SECONDS = 30.0
+"""How long restart_musescore waits for MuseScore to quit."""
+
+QUIT_STEPS = [
+    "In MuseScore, answer the question it shows (for example whether to "
+    "save another score), or quit it yourself (MuseScore Studio → Quit).",
+    "Tell the assistant to try again.",
+]
+"""What the user does when MuseScore does not quit by itself."""
+
+
+async def wait_for_quit(client: MuseScoreClient, seconds: float) -> bool:
+    """Wait up to `seconds` for MuseScore to quit.
+
+    Returns:
+        quit (bool): Whether MuseScore no longer runs (or never ran).
+    """
+    deadline = time.monotonic() + seconds
+    while True:
+        running = await asyncio.to_thread(launch.is_running)
+        if not running:
+            return True
+        if time.monotonic() >= deadline:
+            return False
+        await asyncio.sleep(POLL_SECONDS)
+
 
 async def plugin_reachable(client: MuseScoreClient) -> bool:
     """Whether the plugin answers right now (it answers a ping with "pong").
@@ -294,6 +320,51 @@ def setup_app_tools(mcp: FastMCP, client: MuseScoreClient) -> None:
         }
         if not connected:
             result["next_step"] = plugin_guide()
+        return result
+
+    @mcp.tool(
+        description=(
+            "Quit MuseScore and start it again with the score that is open "
+            "(saved first), e.g. after the plugin file was updated: MuseScore "
+            "keeps the old plugin until it restarts. The user then starts the "
+            "plugin again (Plugins → MuseScore API Server): a popup shows them "
+            "how, and the tool waits up to wait_seconds for it."
+        ),
+        tags={"app"},
+    )
+    async def restart_musescore(
+        wait_seconds: Annotated[
+            float, "How long to wait for the user to start the plugin"
+        ] = 60,
+    ):
+        path: Optional[Path] = None
+        if await plugin_reachable(client):
+            if await score_is_open(client):
+                try:
+                    path = await open_score_path(client)
+                except ToolError:
+                    # A score never saved has no file: MuseScore asks about
+                    # it when quitting, and the user answers
+                    path = None
+            await client.send_command("quitMuseScore")
+            await client.close()
+        if not await wait_for_quit(client, QUIT_SECONDS):
+            show_popup("Close MuseScore", QUIT_STEPS)
+            raise ToolError(
+                guide(
+                    "MuseScore did not quit: it may be asking about unsaved "
+                    "changes.",
+                    QUIT_STEPS,
+                )
+            )
+        result = await open_file(client, path, wait_seconds) if path else None
+        if result is None:
+            how = await asyncio.to_thread(start_musescore, None)
+            connected = await wait_for_plugin(client, wait_seconds)
+            result = {"success": True, "launched": how, "connected": connected}
+            if not connected:
+                result["next_step"] = plugin_guide()
+        result["restarted"] = True
         return result
 
     @mcp.tool(

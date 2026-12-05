@@ -303,3 +303,49 @@ def test_create_score_refuses_to_overwrite_and_bad_music(fake_app, tmp_path):
 
     run_without_plugin(scenario)
     assert existing.read_text() == "old"
+
+
+def test_restart_saves_quits_and_reopens_the_score(
+    fake_app, tmp_path, monkeypatch
+):
+    current = jazz_copy(tmp_path, monkeypatch)
+
+    async def save_current(client):
+        await client.request("saveScore")
+        return current
+
+    monkeypatch.setattr(app, "open_score_path", save_current)
+    state = {}
+
+    def relaunch(path=None):
+        fake_app["launch"].append(path)
+        state["mock"].running = True  # MuseScore is back, plugin started
+        return "opened MuseScore 4.app"
+
+    monkeypatch.setattr(launch, "launch", relaunch)
+    monkeypatch.setattr(launch, "is_running", lambda: state["mock"].running)
+
+    async def scenario(c, mock):
+        state["mock"] = mock
+        result = (
+            await c.call_tool("restart_musescore", {"wait_seconds": 1})
+        ).data
+        assert result["restarted"] is True and result["connected"] is True
+        actions = [cmd["action"] for cmd in mock.commands]
+        assert actions.index("saveScore") < actions.index("quitMuseScore")
+        assert actions[-1] == "relayout"
+
+    run_with_mock(scenario, open_in_mock(current))
+    assert fake_app["launch"] == [current]
+
+
+def test_restart_explains_when_musescore_does_not_quit(fake_app, monkeypatch):
+    monkeypatch.setattr(app, "QUIT_SECONDS", 0.05)
+    monkeypatch.setattr(launch, "is_running", lambda: True)
+
+    async def scenario(c, mock):
+        with pytest.raises(ToolError, match="did not quit"):
+            await c.call_tool("restart_musescore", {})
+
+    run_with_mock(scenario)
+    assert "Close MuseScore" in fake_app["popups"]
