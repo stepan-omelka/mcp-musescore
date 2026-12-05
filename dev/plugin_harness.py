@@ -78,7 +78,10 @@ def build_harness(
     The results are stored in a "harness" meta tag of the score. Besides the
     plugin's own actions, the harness knows {"action": "harnessCmd", "params":
     {"name": ...}}, which passes the name to MuseScore's cmd(), so tests can
-    check that MuseScore knows the action names the plugin uses.
+    check that MuseScore knows the action names the plugin uses, and {"action":
+    "harnessAuth", "params": {"token": ...}}, which returns {"refusal": ...}:
+    why the plugin would refuse a command carrying that password ("" if it would
+    accept it).
 
     Args:
         commands (List[Dict[str, Any]]): The commands, as the server sends them:
@@ -100,6 +103,8 @@ def build_harness(
                 if (commands[i].action === "harnessCmd") {{
                     cmd(commands[i].params.name);
                     result = {{ success: true }};
+                }} else if (commands[i].action === "harnessAuth") {{
+                    result = {{ refusal: authError(commands[i].params) }};
                 }} else {{
                     result = processCommand(commands[i]);
                 }}
@@ -210,6 +215,7 @@ def run(
     timeout: float = 300,
     png_dpi: int = 130,
     unknown_actions_only: bool = False,
+    home_files: Optional[Dict[str, str]] = None,
 ) -> List[Dict[str, Any]]:
     """Run plugin commands on a copy of a score, in MuseScore.
 
@@ -228,6 +234,8 @@ def run(
         unknown_actions_only (bool): Whether to fail only on action names
             MuseScore does not know, not on actions it would not run at that
             moment (for checking names out of context).
+        home_files (Optional[Dict[str, str]]): Files to write into MuseScore's
+            throwaway home folder first, by path relative to it.
 
     Returns:
         results (List[Dict[str, Any]]): The {"action", "result"} entry of each
@@ -256,6 +264,9 @@ def run(
         )
         plugins.mkdir(parents=True)
         extensions.mkdir(parents=True)
+        for name, text in (home_files or {}).items():
+            (home / name).parent.mkdir(parents=True, exist_ok=True)
+            (home / name).write_text(text, encoding="utf-8")
         (plugins / HARNESS_NAME).write_text(
             build_harness(commands), encoding="utf-8"
         )

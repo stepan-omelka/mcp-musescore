@@ -37,6 +37,18 @@ INSTALL_STEPS = [
 ]
 """What the user does when MuseScore can't be found."""
 
+PASSWORD_STEPS = [
+    "Copy musescore-mcp-websocket.qml from the MCP server's folder into your "
+    "MuseScore Plugins folder again (usually Documents/MuseScore4/Plugins), "
+    "replacing the old copy: older copies don't know the password.",
+    f"In MuseScore, close the {PLUGIN_TITLE} plugin window and choose "
+    f"Plugins → {PLUGIN_TITLE} again.",
+    "If it still fails, delete the file ~/.musescore-mcp/token and restart "
+    "the MCP server (restart Claude); it makes a new password.",
+    "Tell the assistant to try again.",
+]
+"""What the user does when the plugin refuses the server's password."""
+
 POPUP_GAP = 120.0
 """Seconds between two popups, so a run of failing calls shows one."""
 

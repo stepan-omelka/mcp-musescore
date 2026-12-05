@@ -34,7 +34,7 @@ def reply(command, result):
     return json.dumps({"status": "success", "result": result})
 
 
-def test_a_plugin_that_never_answers_times_out():
+def test_a_plugin_that_never_answers_times_out(token_in_tmp):
     received = []
 
     async def silent(ws):
@@ -47,7 +47,8 @@ def test_a_plugin_that_never_answers_times_out():
             with pytest.raises(ToolError, match="did not answer"):
                 await asyncio.wait_for(client.request("ping"), 5)
             await client.close()
-        assert received == [{"action": "ping", "params": {}}]
+        token = token_in_tmp.read_text().strip()
+        assert received == [{"action": "ping", "params": {}, "token": token}]
 
     asyncio.run(scenario())
 
@@ -129,3 +130,57 @@ def test_a_restarted_plugin_is_reconnected_to():
         assert received == ["before", "after"]
 
     asyncio.run(scenario())
+
+
+def test_the_password_is_made_once_and_sent_with_every_command(token_in_tmp):
+    tokens = []
+
+    async def recording(ws):
+        async for message in ws:
+            command = json.loads(message)
+            tokens.append(command["token"])
+            await ws.send(reply(command, "pong"))
+
+    async def scenario():
+        async with plugin(recording) as port:
+            for _ in range(2):  # two servers share the one file
+                client = MuseScoreClient(host="127.0.0.1", port=port, timeout=5)
+                await client.send_command("ping")
+                await client.send_command("ping")
+                await client.close()
+
+    asyncio.run(scenario())
+    token = token_in_tmp.read_text().strip()
+    assert len(token) >= 40
+    assert tokens == [token] * 4
+    assert token_in_tmp.stat().st_mode & 0o077 == 0
+
+
+def test_a_refused_password_explains_what_to_do(caplog):
+    async def refusing(ws):
+        async for _ in ws:
+            await ws.send(
+                json.dumps(
+                    {
+                        "status": "error",
+                        "unauthorized": True,
+                        "message": "Refused: wrong password.",
+                    }
+                )
+            )
+
+    async def scenario():
+        async with plugin(refusing) as port:
+            client = MuseScoreClient(
+                host="127.0.0.1", port=port, timeout=5, token="secret-token"
+            )
+            with pytest.raises(ToolError, match="password") as error:
+                await client.request("ping")
+            await client.close()
+        return str(error.value)
+
+    caplog.set_level("INFO")
+    message = asyncio.run(scenario())
+    assert "What to do" in message and "Plugins folder" in message
+    # The password never reaches the log
+    assert "secret-token" not in caplog.text

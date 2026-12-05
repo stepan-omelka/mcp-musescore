@@ -37,3 +37,13 @@ def no_reopen_gap(monkeypatch):
 def no_popups(monkeypatch):
     """Keep the setup-guide popups off the screen of whoever runs the tests."""
     monkeypatch.setenv("MUSESCORE_MCP_POPUP", "0")
+
+
+@pytest.fixture(autouse=True)
+def token_in_tmp(monkeypatch, tmp_path):
+    """Keep the shared password in the test's folder, not in ~/.musescore-mcp."""
+    from src import auth
+
+    path = tmp_path / "musescore-mcp-token"
+    monkeypatch.setattr(auth, "token_path", lambda: path)
+    return path

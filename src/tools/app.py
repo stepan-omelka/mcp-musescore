@@ -68,8 +68,17 @@ POLL_SECONDS = 2.0
 
 
 async def plugin_reachable(client: MuseScoreClient) -> bool:
-    """Whether the plugin answers right now (it answers a ping with "pong")."""
+    """Whether the plugin answers right now (it answers a ping with "pong").
+
+    Raises:
+        ToolError: If the plugin answers but refuses the password: waiting
+            longer would not help.
+    """
     reply = await client.send_command("ping")
+    if reply.get("unauthorized"):
+        raise ToolError(
+            reply.get("message") or "MuseScore refused the password"
+        )
     return reply.get("status") == "success" and reply.get("result") == "pong"
 
 
