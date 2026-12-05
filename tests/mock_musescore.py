@@ -17,11 +17,20 @@ import uuid
 import xml.etree.ElementTree as ET
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Any, Dict, List, Optional, get_type_hints, is_typeddict
+from typing import (
+    Any,
+    Dict,
+    List,
+    Optional,
+    get_args,
+    get_type_hints,
+    is_typeddict,
+)
 
 from websockets.asyncio.server import serve
 
 from src.types import SEQUENCE_STEPS
+from src.types.action_types import ArticulationName
 
 WHOLE_NOTE_TICKS = 1920
 
@@ -71,6 +80,17 @@ class MockScore:
         self.voltas: List[Dict[str, Any]] = []
         self.colors: Dict[tuple, str] = {}  # (staff, startTick, voice) -> color
         self.selected: Optional[Dict[str, int]] = None
+        # What MuseScore's playback controller would do with the plugin's
+        # playback actions; the plugin itself can't read any of it
+        self.playback: Dict[str, Any] = {
+            "state": "stopped",  # playing, paused or stopped
+            "measure": 1,  # where playback is, or starts
+            "loop": None,  # (first, last) measure while a loop is on
+            "metronome": False,
+            "countin": False,
+            "repeat": True,
+            "play-chord-symbols": True,
+        }
         self.part_names = [f"Part {i + 1}" for i in range(staves)]
         self.short_names = ["" for _ in range(staves)]
         self.drum_staves: set = set()
@@ -1656,6 +1676,22 @@ class MockMuseScore:
                 ):
                     yield staff, e
 
+    FERMATAS = {n for n in get_args(ArticulationName) if n.endswith("fermata")}
+    """The names add_articulation places on the beat, over chords and rests."""
+
+    def _marks_in(self, rng, pitches, fermata):
+        """Chords (and, for a fermata without pitches, rests) in the range."""
+        if not fermata or pitches:
+            yield from self._chords_in(rng, pitches)
+            return
+        for staff in range(rng["startStaff"], rng["endStaff"]):
+            for e in self.score.elements[staff]:
+                if (
+                    e["name"] in ("Chord", "Rest")
+                    and rng["startTick"] <= e["startTick"] < rng["endTick"]
+                ):
+                    yield staff, e
+
     def _do_addArticulation(self, params):
         rng = self._range(params)
         if "error" in rng:
@@ -1663,31 +1699,50 @@ class MockMuseScore:
         rng = self._apply_beats(rng, params)
         if "error" in rng:
             return rng
+        name = params.get("symbol") or "half_open"
+        if name not in get_args(ArticulationName):
+            return {"error": f"Unknown articulation {name}"}
+        fermata = name in self.FERMATAS
         self._mutating()
         added = 0
-        for _, chord in self._chords_in(rng, params.get("pitches")):
-            arts = chord.setdefault("articulations", [])
-            if params["symbol"] not in arts:
-                arts.append(params["symbol"])
+        for _, el in self._marks_in(rng, params.get("pitches"), fermata):
+            if fermata:
+                if "fermata" not in el:
+                    el["fermata"] = name
+                    added += 1
+                continue
+            arts = el.setdefault("articulations", [])
+            if name not in arts:
+                arts.append(name)
                 added += 1
-        return {"success": True, "added": added}
+        return {
+            "success": True,
+            "added": added,
+            "message": f"Added '{name}' to {added} chord(s)",
+        }
 
     def _do_removeArticulations(self, params):
         rng = self._range(params)
         if "error" in rng:
             return rng
         symbols = params.get("symbols") or ["half_open", "open", "closed"]
+        for name in symbols:
+            if name not in get_args(ArticulationName):
+                return {"error": f"Unknown articulation {name}"}
         self._mutating()
         removed = 0
-        for _, chord in self._chords_in(rng, params.get("pitches")):
-            keep = [
-                a for a in chord.get("articulations", []) if a not in symbols
-            ]
-            removed += len(chord.get("articulations", [])) - len(keep)
+        for _, el in self._marks_in(rng, params.get("pitches"), True):
+            if el.get("fermata") in symbols:
+                del el["fermata"]
+                removed += 1
+            if el["name"] != "Chord":
+                continue
+            keep = [a for a in el.get("articulations", []) if a not in symbols]
+            removed += len(el.get("articulations", [])) - len(keep)
             if keep:
-                chord["articulations"] = keep
+                el["articulations"] = keep
             else:
-                chord.pop("articulations", None)
+                el.pop("articulations", None)
         return {"success": True, "removed": removed}
 
     def _do_addSectionCounts(self, params):
@@ -2127,6 +2182,79 @@ class MockMuseScore:
             "kept": score.part_names,
             "numStaves": score.num_staves,
         }
+
+    PLAYBACK_ACTIONS = {
+        "play": "play-from-selection",
+        "pause": "pause",
+        "stop": "stop",
+        "rewind": "rewind",
+        "toggleLoop": "loop",
+        "toggleMetronome": "metronome",
+        "toggleCountIn": "countin",
+        "togglePlayRepeats": "repeat",
+        "togglePlayChordSymbols": "play-chord-symbols",
+    }
+    """The plugin's playback actions and the MuseScore actions they run."""
+
+    def _do_playback(self, params):
+        action = params.get("action")
+        if action not in self.PLAYBACK_ACTIONS:
+            return {
+                "error": f"Unknown playback action {action}: use one of "
+                + ", ".join(self.PLAYBACK_ACTIONS)
+            }
+        result: Dict[str, Any] = {"success": True, "action": action}
+        if params.get("startMeasure") is not None:
+            if action not in ("play", "toggleLoop"):
+                return {"error": "Only play and toggleLoop take measures"}
+            rng = self._range(
+                {
+                    "startMeasure": params["startMeasure"],
+                    "endMeasure": params.get("endMeasure"),
+                }
+            )
+            if "error" in rng:
+                return rng
+            self.score.selected = {
+                k: rng[k]
+                for k in (
+                    "startMeasure",
+                    "endMeasure",
+                    "startStaff",
+                    "endStaff",
+                )
+            }
+            result["startMeasure"] = rng["startMeasure"]
+            result["endMeasure"] = rng["endMeasure"]
+        self._run_playback_action(self.PLAYBACK_ACTIONS[action])
+        return result
+
+    def _run_playback_action(self, code: str) -> None:
+        """Change the playback state as MuseScore's PlaybackController does."""
+        pb = self.score.playback
+        selected = self.score.selected
+        loop_start = pb["loop"][0] if pb["loop"] else 1
+        if code == "play-from-selection":
+            start = selected["startMeasure"] if selected else 1
+            if pb["loop"] and not loop_start <= start <= pb["loop"][1]:
+                start = loop_start
+            pb["measure"], pb["state"] = start, "playing"
+        elif code == "pause":
+            if pb["state"] == "playing":
+                pb["state"] = "paused"
+        elif code == "stop":
+            pb["state"] = "stopped"
+        elif code == "rewind":
+            pb["measure"] = loop_start
+        elif code == "loop":
+            if pb["loop"]:
+                pb["loop"] = None
+            elif selected:
+                pb["loop"] = (selected["startMeasure"], selected["endMeasure"])
+            else:
+                pb["loop"] = (1, self.score.num_measures)
+        else:
+            pb[code] = not pb[code]
 
     def _do_undo(self, params):
         if self.history:

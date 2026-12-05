@@ -46,6 +46,10 @@ Navigation results come back as LilyPond with measure, beat and staff metadata.
 - `add_tuplet(duration, ratio, advance_cursor_after_action)` - Add an empty tuplet (triplets, etc.); `duration` is its total length, e.g. a quarter for a triplet of eighths. By default the cursor stays on its first slot, so the following `add_note` calls fill it slot by slot; with `advance_cursor_after_action=True` it moves past the whole tuplet
 - `add_lyrics(lyrics, verse)` - Add lyric syllables to consecutive notes from the cursor, one entry per note (rests are skipped). End a syllable with `-` to hyphenate it to the next one; use `"_"` for a note that holds the previous syllable (a melisma), which then gets an extender line. For example, "Glo-ri-a" sung over five notes, with "ri" held for three: `["Glo-", "ri", "_", "_", "a"]`
 
+## Articulations, Ornaments & Fermatas
+- `add_articulation(start_measure, end_measure, symbol, drums, pitches, first_staff, last_staff, start_beat, end_beat)` - Add an articulation, ornament or fermata to every chord starting in the range (or only those with the given drums or pitches). Articulations: `staccato`, `staccatissimo` (also `staccatissimo_wedge`, `staccatissimo_stroke`), `tenuto`, `portato`, `accent`, `marcato`, `accent_staccato`, `marcato_staccato`, `marcato_tenuto`, `tenuto_accent`, `stress`, `unstress`, `soft_accent`; strings: `up_bow`, `down_bow`, `harmonic`, `snap_pizzicato`, `left_hand_pizzicato`; ornaments: `trill`, `short_trill` (upper mordent), `mordent`, `turn`, `inverted_turn`, `tremblement`; fermatas, which rests get too: `fermata`, `short_fermata`, `long_fermata`, `very_short_fermata`, `very_long_fermata`; drums: `half_open`, `open`, `closed`. Chords that already have it are left alone. `get_score` lists them per chord under `articulations` (fermatas under `fermata`) and writes them as LilyPond marks (`-.`, `->`, `\trill`, `\fermata`...); `stress`, `unstress` and `soft_accent` have no LilyPond mark of their own and show as `\espressivo`
+- `remove_articulations(start_measure, end_measure, symbols, drums, pitches, first_staff, last_staff)` - Take them off again by name (default: the hi-hat symbols)
+
 ## Measures, Time & Tempo
 - `insert_measure()` - Insert measure at current position
 - `append_measure(count)` - Add measures to end of score
@@ -54,6 +58,15 @@ Navigation results come back as LilyPond with measure, beat and staff metadata.
 - `set_time_signature(numerator, denominator)` - Change time signature
 - `set_tempo(bpm, measure)` - Add a tempo marking at the cursor or at a measure
 - `undo()` - Undo last action
+
+## Playback
+MuseScore's own playback, as its toolbar does it, so the user hears the score. MuseScore's plugin API can't read whether the score is playing or whether a setting is on, so these tools report what was asked, not the resulting state.
+- `play(start_measure, end_measure)` - Play from a bar (selected on every staff, so every staff sounds), or from the selection or cursor. If the score is already playing it jumps there and keeps playing; it never pauses
+- `pause_playback()` - Pause, keeping the playback position
+- `stop_playback()` - Stop playback
+- `rewind_playback()` - Back to the start of the score, or of the loop when a loop is on
+- `toggle_loop(start_measure, end_measure)` - Turn loop playback on over those bars (or the selection, or the whole score), or off when a loop is on. To loop bars 5-8: `toggle_loop(5, 8)`, then `play(5)`
+- `toggle_playback_setting(setting)` - Switch `metronome`, `count_in`, `play_repeats` or `play_chord_symbols` on or off
 
 ## Staves & Instruments
 - `add_instrument(instrument_id)` - Add a staff/instrument

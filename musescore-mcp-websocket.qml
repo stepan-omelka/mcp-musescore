@@ -129,6 +129,9 @@ MuseScore {
             case "reopenScore":             return reopenScore(command.params);
             case "removeParts":             return removeParts(command.params);
 
+            // Playback
+            case "playback":                return playback(command.params);
+
             default:
                 throw new Error("Unknown command: " + command.action);
         }
@@ -461,8 +464,52 @@ MuseScore {
             }
             if (element.tremoloSingleChord) base.tremolo = true;
         }
+        var fermata = fermataOf(element);
+        if (fermata) base.fermata = articulationName(fermata.symbol);
                 
         return base;
+    }
+
+    // ========================================
+    // PLAYBACK
+    // ========================================
+
+    // MuseScore's own playback actions, as the toolbar and shortcuts run them (MuseScore 4.7 action codes).
+    // "play" is MuseScore's play-from-selection: it starts (or keeps playing) from the selection, never pauses.
+    // The plugin API can't read whether the score is playing or whether a toggle is on, so the reply says what
+    // was asked, not the state that resulted.
+    function playback(params) {
+        var playbackActions = {
+            play: "play-from-selection",
+            pause: "pause",
+            stop: "stop",
+            rewind: "rewind",
+            toggleLoop: "loop",
+            toggleMetronome: "metronome",
+            toggleCountIn: "countin",
+            togglePlayRepeats: "repeat",
+            togglePlayChordSymbols: "play-chord-symbols"
+        };
+        if (!curScore) return { error: "No score open" };
+        var action = params && params.action;
+        if (!action || !playbackActions.hasOwnProperty(action)) {
+            return { error: "Unknown playback action " + action + ": use one of " +
+                     Object.keys(playbackActions).join(", ") };
+        }
+        var result = { success: true, action: action };
+        if (params.startMeasure !== undefined && params.startMeasure !== null) {
+            if (action !== "play" && action !== "toggleLoop") {
+                return { error: "Only play and toggleLoop take measures" };
+            }
+            // A range over every staff: a range on some staves would solo them
+            var range = measureRange({ startMeasure: params.startMeasure, endMeasure: params.endMeasure });
+            if (!range.valid) return range;
+            selectMeasureRange(range);
+            result.startMeasure = range.startMeasure;
+            result.endMeasure = range.endMeasure;
+        }
+        cmd(playbackActions[action]);
+        return result;
     }
 
     // ========================================
@@ -2226,24 +2273,85 @@ MuseScore {
     }
 
     // Articulation names used by the tools, as SMuFL symbols (the hi-hat ones are MuseScore's palette symbols)
-    function articulationSymbols() {
-        return {
-            half_open: SymId.pictHalfOpen2,
-            open: SymId.brassMuteOpen,
-            closed: SymId.brassMuteClosed,
-            accent: SymId.articAccentAbove,
-            marcato: SymId.articMarcatoAbove,
-            staccato: SymId.articStaccatoAbove,
-            tenuto: SymId.articTenutoAbove
-        };
+    // Every articulation, ornament and fermata the tools can add, by name: [name, kind, SMuFL symbol above (or the
+    // only one), symbol below]. MuseScore flips a mark below the note by switching to its "Below" symbol, so both
+    // read back as the same name. A symbol this MuseScore doesn't know is left out rather than breaking the rest.
+    function articulationTable() {
+        return [
+            // Drum (hi-hat) symbols
+            ["half_open", "articulation", "pictHalfOpen2"],
+            ["open", "articulation", "brassMuteOpen"],
+            ["closed", "articulation", "brassMuteClosed"],
+            // Articulations
+            ["accent", "articulation", "articAccentAbove", "articAccentBelow"],
+            ["marcato", "articulation", "articMarcatoAbove", "articMarcatoBelow"],
+            ["staccato", "articulation", "articStaccatoAbove", "articStaccatoBelow"],
+            ["tenuto", "articulation", "articTenutoAbove", "articTenutoBelow"],
+            ["staccatissimo", "articulation", "articStaccatissimoAbove", "articStaccatissimoBelow"],
+            ["staccatissimo_wedge", "articulation", "articStaccatissimoWedgeAbove", "articStaccatissimoWedgeBelow"],
+            ["staccatissimo_stroke", "articulation", "articStaccatissimoStrokeAbove", "articStaccatissimoStrokeBelow"],
+            ["portato", "articulation", "articTenutoStaccatoAbove", "articTenutoStaccatoBelow"],
+            ["accent_staccato", "articulation", "articAccentStaccatoAbove", "articAccentStaccatoBelow"],
+            ["marcato_staccato", "articulation", "articMarcatoStaccatoAbove", "articMarcatoStaccatoBelow"],
+            ["marcato_tenuto", "articulation", "articMarcatoTenutoAbove", "articMarcatoTenutoBelow"],
+            ["tenuto_accent", "articulation", "articTenutoAccentAbove", "articTenutoAccentBelow"],
+            ["stress", "articulation", "articStressAbove", "articStressBelow"],
+            ["unstress", "articulation", "articUnstressAbove", "articUnstressBelow"],
+            ["soft_accent", "articulation", "articSoftAccentAbove", "articSoftAccentBelow"],
+            // Strings and plucked
+            ["up_bow", "articulation", "stringsUpBow", "stringsUpBowTurned"],
+            ["down_bow", "articulation", "stringsDownBow", "stringsDownBowTurned"],
+            ["harmonic", "articulation", "stringsHarmonic"],
+            ["snap_pizzicato", "articulation", "pluckedSnapPizzicatoAbove", "pluckedSnapPizzicatoBelow"],
+            ["left_hand_pizzicato", "articulation", "pluckedLeftHandPizzicato"],
+            // Ornaments
+            ["trill", "ornament", "ornamentTrill"],
+            ["short_trill", "ornament", "ornamentShortTrill"],
+            ["mordent", "ornament", "ornamentMordent"],
+            ["turn", "ornament", "ornamentTurn"],
+            ["inverted_turn", "ornament", "ornamentTurnInverted"],
+            ["tremblement", "ornament", "ornamentTremblement"],
+            // Fermatas (on the beat, so also over rests)
+            ["fermata", "fermata", "fermataAbove", "fermataBelow"],
+            ["short_fermata", "fermata", "fermataShortAbove", "fermataShortBelow"],
+            ["long_fermata", "fermata", "fermataLongAbove", "fermataLongBelow"],
+            ["very_short_fermata", "fermata", "fermataVeryShortAbove", "fermataVeryShortBelow"],
+            ["very_long_fermata", "fermata", "fermataVeryLongAbove", "fermataVeryLongBelow"]
+        ];
     }
 
+    // The table entry for a name: { name, kind, symbol }, or null for a name not in the table (or a symbol this
+    // MuseScore lacks)
+    function articulationInfo(name) {
+        var table = articulationTable();
+        for (var i = 0; i < table.length; i++) {
+            if (table[i][0] !== name) continue;
+            var symbol = SymId[table[i][2]];
+            return symbol === undefined ? null : { name: name, kind: table[i][1], symbol: symbol };
+        }
+        return null;
+    }
+
+    // The name of an articulation, ornament or fermata symbol, above or below the note
     function articulationName(symbol) {
-        var symbols = articulationSymbols();
-        for (var name in symbols) {
-            if (symbols[name] === symbol) return name;
+        var table = articulationTable();
+        for (var i = 0; i < table.length; i++) {
+            for (var k = 2; k < table[i].length; k++) {
+                var id = SymId[table[i][k]];
+                if (id !== undefined && id === symbol) return table[i][0];
+            }
         }
         return "symbol " + symbol;
+    }
+
+    // The fermata over a chord or rest (on its own track), or null
+    function fermataOf(element) {
+        var seg = element.parent;
+        var annotations = seg && seg.annotations || [];
+        for (var a = 0; a < annotations.length; a++) {
+            if (annotations[a].name === "Fermata" && annotations[a].track === element.track) return annotations[a];
+        }
+        return null;
     }
 
     // Call fn(chord, segment, staff) for each chord starting in the range (beats applied) on the given voices.
@@ -2255,6 +2363,22 @@ MuseScore {
                     for (var v = 0; v < voices.length; v++) {
                         var el = seg.elementAt(s * 4 + voices[v]);
                         if (el && el.name === "Chord") fn(el, seg, s);
+                    }
+                }
+            }
+            if (measureStartTick(m) >= measureStartTick(range.lastMeasure)) break;
+        }
+    }
+
+    // Call fn(chordOrRest, segment, staff) for each chord and rest starting in the range on the given voices.
+    function forEachChordRest(range, voices, fn) {
+        for (var m = range.firstMeasure; m; m = m.nextMeasure) {
+            for (var seg = m.firstSegment; seg; seg = seg.nextInMeasure) {
+                if (seg.tick < range.startTick || seg.tick >= range.endTick) continue;
+                for (var s = range.startStaff; s < range.endStaff; s++) {
+                    for (var v = 0; v < voices.length; v++) {
+                        var el = seg.elementAt(s * 4 + voices[v]);
+                        if (el && (el.name === "Chord" || el.name === "Rest")) fn(el, seg, s);
                     }
                 }
             }
@@ -2339,29 +2463,47 @@ MuseScore {
         if (!range.valid) return range;
         range = applyBeats(range, params);
         if (range.error) return range;
-        var symbol = articulationSymbols()[params.symbol || "half_open"];
-        if (symbol === undefined) return { error: "Unknown articulation " + params.symbol };
+        var name = params.symbol || "half_open";
+        var info = articulationInfo(name);
+        if (!info) return { error: "Unknown articulation " + name };
         var pitches = params.pitches && params.pitches.length ? params.pitches : null;
         var voices = params.voices && params.voices.length ? params.voices : [0, 1, 2, 3];
 
         return executeWithUndo(function() {
             var added = 0;
-            forEachChord(range, voices, function(chord) {
-                if (!chordHasPitch(chord, pitches)) return;
-                var arts = chord.articulations || [];
-                for (var a = 0; a < arts.length; a++) {
-                    if (arts[a].symbol === symbol) return;
-                }
-                var art = newElement(Element.ARTICULATION);
-                art.symbol = symbol;
-                chord.add(art);
-                added++;
-            });
-            return { success: true, added: added, message: "Added '" + (params.symbol || "half_open") + "' to " + added + " chord(s)" };
+            if (info.kind === "fermata") {
+                // A fermata belongs to the beat (segment) of one staff and voice, so rests get one too; with
+                // pitches, only the chords that have them
+                forEachChordRest(range, voices, function(el, seg) {
+                    if (pitches && (el.name !== "Chord" || !chordHasPitch(el, pitches))) return;
+                    if (fermataOf(el)) return;
+                    var cursor = curScore.newCursor();
+                    cursor.track = el.track;
+                    cursor.rewindToTick(seg.tick);
+                    var fermata = newElement(Element.FERMATA);
+                    fermata.symbol = info.symbol;
+                    cursor.add(fermata);
+                    added++;
+                });
+            } else {
+                forEachChord(range, voices, function(chord) {
+                    if (!chordHasPitch(chord, pitches)) return;
+                    var arts = chord.articulations || [];
+                    for (var a = 0; a < arts.length; a++) {
+                        if (articulationName(arts[a].symbol) === name) return;
+                    }
+                    var art = newElement(info.kind === "ornament" ? Element.ORNAMENT : Element.ARTICULATION);
+                    art.symbol = info.symbol;
+                    chord.add(art);
+                    added++;
+                });
+            }
+            return { success: true, added: added, message: "Added '" + name + "' to " + added + " chord(s)" };
         });
     }
 
-    // Remove articulations by name (default: the hi-hat symbols) from chords in the range containing `pitches`.
+    // Remove articulations, ornaments and fermatas by name (default: the hi-hat symbols) from the chords in the
+    // range containing `pitches` (fermatas also from rests when no pitches are given).
     function removeArticulations(params) {
         if (!curScore) return { error: "No score open" };
         var range = measureRange(params);
@@ -2369,22 +2511,21 @@ MuseScore {
         range = applyBeats(range, params);
         if (range.error) return range;
         var names = params.symbols && params.symbols.length ? params.symbols : ["half_open", "open", "closed"];
-        var symbols = articulationSymbols();
-        var wanted = [];
         for (var i = 0; i < names.length; i++) {
-            if (symbols[names[i]] === undefined) return { error: "Unknown articulation " + names[i] };
-            wanted.push(symbols[names[i]]);
+            if (!articulationInfo(names[i])) return { error: "Unknown articulation " + names[i] };
         }
         var pitches = params.pitches && params.pitches.length ? params.pitches : null;
 
         return executeWithUndo(function() {
             var targets = [];
-            forEachChord(range, [0, 1, 2, 3], function(chord) {
-                if (!chordHasPitch(chord, pitches)) return;
-                var arts = chord.articulations || [];
+            forEachChordRest(range, [0, 1, 2, 3], function(el) {
+                if (pitches && (el.name !== "Chord" || !chordHasPitch(el, pitches))) return;
+                var arts = el.name === "Chord" && el.articulations || [];
                 for (var a = 0; a < arts.length; a++) {
-                    if (wanted.indexOf(arts[a].symbol) !== -1) targets.push(arts[a]);
+                    if (names.indexOf(articulationName(arts[a].symbol)) !== -1) targets.push(arts[a]);
                 }
+                var fermata = fermataOf(el);
+                if (fermata && names.indexOf(articulationName(fermata.symbol)) !== -1) targets.push(fermata);
             });
             for (var t = 0; t < targets.length; t++) removeElement(targets[t]);
             return { success: true, removed: targets.length };

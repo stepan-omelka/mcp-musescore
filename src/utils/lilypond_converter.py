@@ -204,11 +204,66 @@ def ticks_to_spacers(ticks: int) -> List[str]:
     return spacers
 
 
-def process_element(element: Dict[str, Any]) -> str:
-    """Convert one chord or rest of the plugin's analysis to LilyPond.
+LILYPOND_ARTICULATIONS = {
+    "staccato": "-.",
+    "staccatissimo": "-!",
+    "staccatissimo_wedge": "-!",
+    "staccatissimo_stroke": "-!",
+    "tenuto": "--",
+    "portato": "-_",
+    "accent": "->",
+    "marcato": "-^",
+    "accent_staccato": "->-.",
+    "marcato_staccato": "-^-.",
+    "marcato_tenuto": "-^--",
+    "tenuto_accent": "--->",
+    "stress": "\\espressivo",
+    "unstress": "\\espressivo",
+    "soft_accent": "\\espressivo",
+    "up_bow": "\\upbow",
+    "down_bow": "\\downbow",
+    "harmonic": "\\flageolet",
+    "snap_pizzicato": "\\snappizzicato",
+    "left_hand_pizzicato": "-+",
+    "trill": "\\trill",
+    "short_trill": "\\prall",
+    "mordent": "\\mordent",
+    "turn": "\\turn",
+    "inverted_turn": "\\reverseturn",
+    "tremblement": "\\prallprall",
+    "open": "\\open",
+    "closed": "-+",
+    "half_open": "\\halfopen",
+    "fermata": "\\fermata",
+    "short_fermata": "\\shortfermata",
+    "long_fermata": "\\longfermata",
+    "very_short_fermata": "\\veryshortfermata",
+    "very_long_fermata": "\\verylongfermata",
+}
+r"""LilyPond's mark for each articulation, ornament and fermata name.
 
-    Ties are written as "~", and lyrics as a text above the note. Errors are
-    logged, not raised.
+stress, unstress and soft_accent have no LilyPond mark of their own and are
+written as \espressivo, the closest; get_score's JSON gives their exact names.
+"""
+
+
+def articulation_marks(element: Dict[str, Any]) -> str:
+    r"""Return the LilyPond marks after a chord or rest, e.g. "-.\fermata".
+
+    Unknown names (a symbol the plugin has no name for) are left out.
+    """
+    names = list(element.get("articulations") or [])
+    if element.get("fermata"):
+        names.append(element["fermata"])
+    return "".join(LILYPOND_ARTICULATIONS.get(n, "") for n in names)
+
+
+def process_element(element: Dict[str, Any]) -> str:
+    r"""Convert one chord or rest of the plugin's analysis to LilyPond.
+
+    Ties are written as "~", articulations, ornaments and fermatas as LilyPond
+    marks ("-.", "\trill", "\fermata"), and lyrics as a text above the note.
+    Errors are logged, not raised.
 
     Args:
         element (Dict[str, Any]): The element: "name", "durationTicks", and for
@@ -229,8 +284,10 @@ def process_element(element: Dict[str, Any]) -> str:
             written = ticks_to_lilypond_duration(tuplet["writtenTicks"])
             lily_duration = f"{written}*{tuplet['normal']}/{tuplet['actual']}"
 
+        marks = articulation_marks(element)
+
         if elem_name == "Rest":
-            return f"r{lily_duration}"
+            return f"r{lily_duration}{marks}"
 
         elif elem_name == "Chord":
             notes = element.get("notes", [])
@@ -265,17 +322,17 @@ def process_element(element: Dict[str, Any]) -> str:
                 return f"r{lily_duration}{lyric_str}"
             elif len(lily_notes) == 1:
                 tie = "~" if tied[0] else ""
-                return f"{lily_notes[0]}{lily_duration}{tie}{lyric_str}"
+                return f"{lily_notes[0]}{lily_duration}{tie}{marks}{lyric_str}"
             elif all(tied):
                 # Every note tied: one "~" after the whole chord
                 joined_notes = " ".join(lily_notes)
-                return f"<{joined_notes}>{lily_duration}~{lyric_str}"
+                return f"<{joined_notes}>{lily_duration}~{marks}{lyric_str}"
             else:
                 # Some or no notes tied: "~" after each tied pitch inside the chord
                 joined_notes = " ".join(
                     p + ("~" if t else "") for p, t in zip(lily_notes, tied)
                 )
-                return f"<{joined_notes}>{lily_duration}{lyric_str}"
+                return f"<{joined_notes}>{lily_duration}{marks}{lyric_str}"
         else:
             return ""  # Ignore other elements without crashing
     except Exception as e:

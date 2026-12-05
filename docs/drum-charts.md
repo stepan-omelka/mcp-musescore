@@ -43,7 +43,7 @@ For a chart where each groove is written once with a count: `make_part_score` to
 `set_score_header` and `set_end_notes` also edit the file, because frames (the boxes above and after the music) are out of the plugin API's reach, so they reload the score the same way.
 
 ## Drum Notation
-- `add_articulation(start_measure, end_measure, symbol, drums, pitches, ...)` - Add a half-open, open or closed hi-hat symbol (or an accent, marcato, staccato, tenuto) to the chords containing the chosen drums, e.g. `drums=["hi-hat"], symbol="half_open"`
+- `add_articulation(start_measure, end_measure, symbol, drums, pitches, ...)` - Add a half-open, open or closed hi-hat symbol (or an accent or any other articulation, see [Tools](tools.md#articulations-ornaments--fermatas)) to the chords containing the chosen drums, e.g. `drums=["hi-hat"], symbol="half_open"`
 - `remove_articulations(start_measure, end_measure, symbols, drums, pitches, ...)` - Take those symbols off again
 - `beam_over_rests(start_measure, end_measure, first_staff, last_staff, clear)` - Beam eighths across rests inside a beat group (one beamed group per dotted quarter in 12/8) instead of separate flags
 - `ghost_notes(start_measure, end_measure, mode, drums, pitches, ...)` - List ghost notes per bar, or remove them (`mode="remove"`); a chord of only ghost notes becomes a rest

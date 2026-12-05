@@ -2,7 +2,7 @@
 
 This reference describes the tools currently registered by `server.py` and the JSON actions sent to the MuseScore QML plugin. Use the Python function names when calling MCP. Use the camelCase action names only inside `processSequence`.
 
-The server currently registers 76 public tools.
+The server currently registers 82 public tools.
 
 Bars are named as printed in the score, the way the user names them: pass the number the user says, as an int or a string. A pickup bar is bar 0. A number printed on two bars (a split bar, or a section that counts from 1 again) is `"12a"` and `"12b"`; a bare `12` is then refused with a question to ask the user. A bar that isn't printed (e.g. 10 after `number_bars_as_played` jumps from 8 to 17) is refused with the score's numbering. Replies, errors and suggested tool calls use printed bars too. The `int` measure parameters below take such a bar.
 
@@ -64,6 +64,19 @@ Duration values are JSON objects such as `{"numerator": 1, "denominator": 4}` fo
 | `delete_measures` | `start_measure: int`, `end_measure: int \| None = None` | Removes whole measures on every staff (MuseScore's Remove selected range), with multi-measure rests switched off meanwhile; errors if MuseScore deleted fewer measures than asked. Later measures are renumbered, so remove ranges from the last one backwards. |
 | `undo` | none | Undoes the last MuseScore operation. |
 
+## Playback
+
+MuseScore's plugin API can't read whether the score is playing or whether a setting is on: these tools report what was asked, not the resulting state.
+
+| MCP tool | Parameters | What it does |
+|---|---|---|
+| `play` | `start_measure: int \| str \| None`, `end_measure` | Plays from that bar (selected on every staff), or from the selection. If already playing, jumps there and keeps playing; never pauses. Doesn't stop at `end_measure` unless a loop is on. |
+| `pause_playback` | none | Pauses, keeping the position. |
+| `stop_playback` | none | Stops playback. |
+| `rewind_playback` | none | Moves to the start of the score (or of the loop). |
+| `toggle_loop` | `start_measure`, `end_measure` | Turns a loop on over those bars (or the selection, or the whole score); turns an existing loop off. To loop bars 5-8: `toggle_loop(5, 8)` then `play(5)`. |
+| `toggle_playback_setting` | `setting: "metronome" \| "count_in" \| "play_repeats" \| "play_chord_symbols"` | Switches that setting on or off. |
+
 ## Staff, instruments, time, and style
 
 | MCP tool | Parameters | What it does |
@@ -117,8 +130,8 @@ To compress a score: call `find_repeated_measures`, then run each passage's `app
 | `restore_backup` | `backup: str \| None = None`, `score_path: str \| None = None` | Restores the newest (or given) backup of the open score and reloads it; the current version is backed up first. |
 | `collapse_to_repeat` | `start: int`, `end: int`, `phrase_bars: int = 1`, `force: bool = false` | Keeps the first `phrase_bars` bars of `start..end` between repeat barlines with play count `(end - start + 1) / phrase_bars`, deletes the rest. Affects every staff; refuses when copies differ in more than the cymbal on beat 1 and ghost notes unless `force`. Reports `differences_dropped` and `ghost_or_crash_differences_dropped`. Use in a part-only score. |
 | `simplify_roll` | `staff: int`, `start_measure: int`, `end_measure: int`, `end_beat: float \| None`, `drums: list[str] = ["crash"]`, `pitches: list[int] \| None`, `slashes: int = 3`, `start_beat: float = 1`, `score_path` | Rewrites a cymbal roll (repeated/tied notes from `start_beat` of `start_measure` to `end_beat` of `end_measure`; beats in the time signature's unit, e.g. eighths in 12/8; earlier hits in the first bar stay) as one long note per bar, tied, with a tremolo (lengths no single value can hold become tied notes); other notes of the first chord (e.g. a kick) move to voice 2. If the cymbals at the start are tied from earlier hits, the start moves back to the first of them (`start_moved_back`), so the roll is continuous. Refuses if other notes or rests are inside. File edit + reload. |
-| `add_articulation` | `start_measure`, `end_measure`, `symbol` (`half_open`, `open`, `closed`, `accent`, `marcato`, `staccato`, `tenuto`), `drums`/`pitches`, staves, `start_beat`/`end_beat` | Adds the symbol to every chord in the range containing the drums (e.g. half-open hi-hats). Idempotent. |
-| `remove_articulations` | range, `symbols = ["half_open", "open", "closed"]`, `drums`/`pitches` | Removes those articulations. |
+| `add_articulation` | `start_measure`, `end_measure`, `symbol`, `drums`/`pitches`, staves, `start_beat`/`end_beat` | Adds an articulation, ornament or fermata to every chord in the range (or only those with the drums or pitches). Symbols: `staccato`, `staccatissimo`, `staccatissimo_wedge`, `staccatissimo_stroke`, `tenuto`, `portato`, `accent`, `marcato`, `accent_staccato`, `marcato_staccato`, `marcato_tenuto`, `tenuto_accent`, `stress`, `unstress`, `soft_accent`, `up_bow`, `down_bow`, `harmonic`, `snap_pizzicato`, `left_hand_pizzicato`, `trill`, `short_trill`, `mordent`, `turn`, `inverted_turn`, `tremblement`, `fermata`, `short_fermata`, `long_fermata`, `very_short_fermata`, `very_long_fermata` (fermatas also go on rests), and the hi-hat `half_open`, `open`, `closed` (default). Idempotent. `get_score` reports them (`articulations`, `fermata`). |
+| `remove_articulations` | range, `symbols = ["half_open", "open", "closed"]`, `drums`/`pitches` | Removes those articulations, ornaments or fermatas (fermatas also from rests when no drums or pitches are given). |
 | `beam_over_rests` | range, `clear: bool = False` | Beams eighths and shorter across rests inside a beat group (dotted quarter in 6/8, 9/8, 12/8; a beat otherwise) when beamable notes come before and after the rest; `clear` puts rests back on automatic beaming. |
 | `ghost_notes` | range, `mode: "list" \| "remove"`, `drums`/`pitches` | Lists ghost notes per bar, or removes them (a chord of only ghost notes becomes a rest). Ask the user before removing. |
 | `make_part_score` | `staves: list[int]`, `output_path: str \| None = None`, `score_path: str \| None = None`, `in_place: bool = False` | Saves the open score and writes a copy of its file with only the parts that own `staves` (and a new score ID); system texts (tempo, rehearsal marks, system text, voltas) and bar settings stored on the old first staff move onto the first kept staff. Closes the original and opens the copy in its place, then checks the plugin is attached to it. If MuseScore can't open the copy, the original is reopened and the tool raises an error. Damaged bars in removed parts don't matter. Returns `kept_parts`, `staves_now`, `system_texts_moved`. `in_place=True`: saves nothing; backs up the full score (plugin `exportScore` to `~/.mcp-musescore/backups/<name>.<stamp>.full-score.mxl`, plus a copy of the `.mscz` when it can be identified by its score ID), removes the other parts from the open score with the plugin's `removeParts` (MuseScore 4.7+; it keeps tempo, rehearsal marks, repeats and the title) and checks the remaining bars add up; returns `full_score_backups`, `incomplete_bars`, `warnings`. Staff indices restart from 0 in the new score. |

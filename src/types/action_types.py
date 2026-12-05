@@ -357,6 +357,45 @@ class setMeasuresPerSystemAction(TypedDict):
     params: setMeasuresPerSystemParams
 
 
+ArticulationName = Literal[
+    "half_open",
+    "open",
+    "closed",
+    "accent",
+    "marcato",
+    "staccato",
+    "tenuto",
+    "staccatissimo",
+    "staccatissimo_wedge",
+    "staccatissimo_stroke",
+    "portato",
+    "accent_staccato",
+    "marcato_staccato",
+    "marcato_tenuto",
+    "tenuto_accent",
+    "stress",
+    "unstress",
+    "soft_accent",
+    "up_bow",
+    "down_bow",
+    "harmonic",
+    "snap_pizzicato",
+    "left_hand_pizzicato",
+    "trill",
+    "short_trill",
+    "mordent",
+    "turn",
+    "inverted_turn",
+    "tremblement",
+    "fermata",
+    "short_fermata",
+    "long_fermata",
+    "very_short_fermata",
+    "very_long_fermata",
+]
+"""The articulations, ornaments and fermatas the plugin can add, by name."""
+
+
 ElementKind = Literal[
     "chord_symbols",
     "markers",
@@ -588,9 +627,7 @@ class addArticulationParams(TypedDict):
     startBeat: NotRequired[float]
     endBeat: NotRequired[float]
     pitches: NotRequired[List[int]]
-    symbol: Literal[
-        "half_open", "open", "closed", "accent", "marcato", "staccato", "tenuto"
-    ]
+    symbol: ArticulationName
 
 
 class addArticulationAction(TypedDict):
@@ -604,7 +641,7 @@ class removeArticulationsParams(TypedDict):
     startStaff: NotRequired[int]
     endStaff: NotRequired[int]
     pitches: NotRequired[List[int]]
-    symbols: NotRequired[List[str]]
+    symbols: NotRequired[List[ArticulationName]]
 
 
 class removeArticulationsAction(TypedDict):

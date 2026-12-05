@@ -2554,3 +2554,57 @@ def test_next_staff_onto_the_last_bar_writes_on_that_staff(tmp_path):
         "staff0": [[], []],
         "staff1": [[], [74]],
     }
+
+
+def test_articulations_ornaments_and_fermatas_round_trip(tmp_path):
+    names = ["staccato", "portato", "up_bow", "trill", "mordent", "fermata"]
+    steps: list[dict] = [
+        {
+            "action": "addArticulation",
+            "params": {"startMeasure": 1, "endMeasure": 1, "symbol": name},
+        }
+        for name in names
+    ]
+    steps.append(
+        {
+            "action": "getScore",
+            "params": {"startMeasure": 1, "endMeasure": 1, "staves": [0]},
+        }
+    )
+    steps.append(
+        {
+            "action": "removeArticulations",
+            "params": {"startMeasure": 1, "endMeasure": 1, "symbols": names},
+        }
+    )
+    results = run(steps, JAZZ, out=tmp_path / "out.mscz")
+    added = [e["result"]["added"] for e in results[: len(names)]]
+    assert all(n > 0 for n in added), added
+    elements = results[len(names)]["result"]["analysis"]["measures"][0][
+        "elements"
+    ]["staff0"]
+    chords = [e for e in elements if e["name"] == "Chord"]
+    for chord in chords:
+        assert set(chord.get("articulations", [])) >= {
+            "staccato",
+            "portato",
+            "up_bow",
+            "trill",
+            "mordent",
+        }, chord
+        assert chord.get("fermata") == "fermata", chord
+    removed = results[-1]["result"]["removed"]
+    assert removed == sum(added)
+
+
+def test_an_unknown_articulation_is_refused():
+    results = run(
+        [
+            {
+                "action": "addArticulation",
+                "params": {"startMeasure": 1, "symbol": "wobble"},
+            }
+        ],
+        JAZZ,
+    )
+    assert "Unknown articulation wobble" in str(results[0]["result"])

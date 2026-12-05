@@ -8,7 +8,7 @@ from fastmcp.exceptions import ToolError
 
 from ..bars import BAR_HELP, Bar, BarNumbers, bar_numbers, send
 from ..client import MuseScoreClient
-from ..types.action_types import ElementKind
+from ..types.action_types import ArticulationName, ElementKind
 from .connection import marking_text
 
 
@@ -761,10 +761,16 @@ def setup_formatting_tools(mcp: FastMCP, client: MuseScoreClient) -> None:
 
     @mcp.tool(
         description=(
-            "Add an articulation to the chords that contain the chosen drums in a range of bars (and beats): "
-            "'half_open' (half-open hi-hat), 'open', 'closed' (hi-hat), 'accent', 'marcato', 'staccato', 'tenuto'. "
-            "E.g. drums=['hi-hat'], symbol='half_open' marks the hi-hats of bars 72-85 as half-open. Chords that "
-            "already have it are left alone. Remove with remove_articulations."
+            "Add an articulation, ornament or fermata to the notes in a range of bars (and beats), "
+            "e.g. staccatos on bars 3-4, a fermata on the last beat, or an accent on the hi-hats only. "
+            "Articulations: staccato, staccatissimo (also _wedge, _stroke), tenuto, portato (tenuto+staccato), "
+            "accent, marcato, accent_staccato, marcato_staccato, marcato_tenuto, tenuto_accent, stress, unstress, "
+            "soft_accent. Strings: up_bow, down_bow, harmonic, snap_pizzicato, left_hand_pizzicato. Ornaments: "
+            "trill, short_trill (upper mordent), mordent, turn, inverted_turn, tremblement. Fermatas (rests get them "
+            "too): fermata, short_fermata, long_fermata, very_short_fermata, very_long_fermata. Drums: half_open "
+            "(half-open hi-hat), open, closed. Every chord starting in the range gets it, or only those with the "
+            "given drums or pitches. Chords that already have it are left alone. get_score lists them per chord "
+            "(fermatas under 'fermata'). Remove with remove_articulations."
         ),
         tags={"notation"},
     )
@@ -774,16 +780,7 @@ def setup_formatting_tools(mcp: FastMCP, client: MuseScoreClient) -> None:
             Optional[Bar], "Last bar (inclusive). Defaults to start_measure."
         ] = None,
         symbol: Annotated[
-            Literal[
-                "half_open",
-                "open",
-                "closed",
-                "accent",
-                "marcato",
-                "staccato",
-                "tenuto",
-            ],
-            "Articulation to add",
+            ArticulationName, "Articulation, ornament or fermata to add"
         ] = "half_open",
         drums: Annotated[
             Optional[List[str]], 'Drums whose chords get it, e.g. ["hi-hat"]'
@@ -816,8 +813,9 @@ def setup_formatting_tools(mcp: FastMCP, client: MuseScoreClient) -> None:
 
     @mcp.tool(
         description=(
-            "Remove articulations (by default the hi-hat symbols half_open, open, closed) from the chords that "
-            "contain the chosen drums in a range of bars."
+            "Remove articulations, ornaments or fermatas by name (by default the hi-hat symbols half_open, open, "
+            "closed) from the notes in a range of bars, or only from the chords that contain the chosen drums or "
+            "pitches. Fermatas come off rests too when no drums or pitches are given."
         ),
         tags={"notation"},
     )
@@ -830,18 +828,8 @@ def setup_formatting_tools(mcp: FastMCP, client: MuseScoreClient) -> None:
             "Last bar (inclusive). Defaults to the end of the score.",
         ] = None,
         symbols: Annotated[
-            List[
-                Literal[
-                    "half_open",
-                    "open",
-                    "closed",
-                    "accent",
-                    "marcato",
-                    "staccato",
-                    "tenuto",
-                ]
-            ],
-            "Articulations to remove",
+            List[ArticulationName],
+            "Articulations, ornaments or fermatas to remove",
         ] = ["half_open", "open", "closed"],
         drums: Annotated[
             Optional[List[str]], 'Only chords with these drums, e.g. ["hi-hat"]'
