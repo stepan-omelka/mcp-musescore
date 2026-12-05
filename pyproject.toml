@@ -90,6 +90,7 @@ convention = "google"
 # clients see: a decision of its own too.
 "src/types/action_types.py" = ["D101"]
 "src/tools/score_file.py" = ["D101"]
+"src/tools/app.py" = ["D101"]
 
 # Docstring settings (docstring-tailor).
 

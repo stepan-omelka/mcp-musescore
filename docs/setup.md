@@ -163,8 +163,8 @@ These steps were tested on Ubuntu with the MuseScore Studio 4.7 AppImage.
 
 ### Order of Operations
 
-1. **Start MuseScore first** with a score open
-2. **Run the MuseScore plugin**: Go to **Plugins → MuseScore API Server**
+1. **Start MuseScore first** with a score open (or ask Claude: `launch_musescore`, `open_score` and `create_score` start it for you)
+2. **Run the MuseScore plugin**: Go to **Plugins → MuseScore API Server**. This click stays yours: when Claude can't reach the plugin, it tells you these steps and a popup shows them
    - You should see console output: `"Starting MuseScore API Server on port 8765"`
 3. **Then start the Python MCP server** or restart Claude Desktop
 
