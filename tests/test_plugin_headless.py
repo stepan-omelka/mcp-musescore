@@ -2669,4 +2669,6 @@ def test_lyrics_on_the_last_notes_of_the_score(tmp_path):
     )
     assert results["addLyrics"].get("success") is True
     assert results["addLyrics"]["addedCount"] >= 1
+    # The cursor stays on the last note, not at the start of the score
+    assert results["addLyrics"]["currentSelection"]["startTick"] > 0
     assert results["relayout"] == {"success": True}

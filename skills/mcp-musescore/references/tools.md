@@ -2,7 +2,7 @@
 
 This reference describes the tools currently registered by `server.py` and the JSON actions sent to the MuseScore QML plugin. Use the Python function names when calling MCP. Use the camelCase action names only inside `processSequence`.
 
-The server currently registers 82 public tools.
+The server currently registers 83 public tools.
 
 Bars are named as printed in the score, the way the user names them: pass the number the user says, as an int or a string. A pickup bar is bar 0. A number printed on two bars (a split bar, or a section that counts from 1 again) is `"12a"` and `"12b"`; a bare `12` is then refused with a question to ask the user. A bar that isn't printed (e.g. 10 after `number_bars_as_played` jumps from 8 to 17) is refused with the score's numbering. Replies, errors and suggested tool calls use printed bars too. The `int` measure parameters below take such a bar.
 
@@ -11,6 +11,7 @@ Bars are named as printed in the score, the way the user names them: pass the nu
 | MCP tool | Parameters | What it does |
 |---|---|---|
 | `launch_musescore` | `path: str \| None`, `wait_seconds: float = 60` | Starts MuseScore (optionally with a file) and waits for the user to start the plugin, which a popup asks them to do. If `connected` is false, show the user `next_step`, then call `connect_to_musescore`. |
+| `restart_musescore` | `wait_seconds: float = 60` | Saves the open score, quits MuseScore and starts it again with that score; the user starts the plugin again. Use after the plugin file was updated (MuseScore keeps the old one until it restarts). |
 | `open_score` | `path: str`, `wait_seconds: float = 60` | Opens a score file. With the plugin running, the open score is saved and closed and this one opens in its place; otherwise MuseScore is started with it. |
 | `create_score` | `path: str` (.mscz or .musicxml), `parts: list` ({`instrument`, `name`?, `measures`? or `staves`?}), `title`, `composer`, `key` (concert, e.g. `"Eb"`, `"F#m"`), `time_signature`, `tempo`, `measures`, `open_in_musescore = True`, `overwrite = False` | Writes a new score without the plugin (MusicXML, converted to .mscz by MuseScore's command line when possible) and opens it. Instruments: `piano`, `electric_piano`, `organ`, `harpsichord`, `harp`, `acoustic_guitar`, `electric_guitar`, `bass_guitar`, `drumset`, `violin`, `viola`, `cello`, `contrabass`, `flute`, `oboe`, `clarinet`, `bassoon`, `alto_sax`, `tenor_sax`, `trumpet`, `horn`, `trombone`, `tuba`, `voice`, `soprano`, `alto`, `tenor`, `bass`. Events: `{"pitch": 60 \| "C4", "duration": "1/4"}`, chords with `pitches`, rests with neither; optional `tie`, `articulations`, `lyric`, `dynamic`. Bars can be `{"voices": [...]}`. Pitches are concert pitch. |
 
