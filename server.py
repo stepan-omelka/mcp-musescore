@@ -8,6 +8,7 @@ from fastmcp import FastMCP
 # Import modular components
 from src.client import MuseScoreClient
 from src.tools import (
+    setup_app_tools,
     setup_connection_tools,
     setup_formatting_tools,
     setup_navigation_tools,
@@ -45,6 +46,7 @@ setup_formatting_tools(mcp, client)
 setup_score_file_tools(mcp, client)
 setup_style_tools(mcp, client)
 setup_render_tools(mcp, client)
+setup_app_tools(mcp, client)
 
 # Main entry point
 if __name__ == "__main__":

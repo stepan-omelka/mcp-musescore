@@ -31,3 +31,9 @@ def no_reopen_gap(monkeypatch):
     from src.tools import score_file
 
     monkeypatch.setattr(score_file, "REOPEN_GAP", 0.0)
+
+
+@pytest.fixture(autouse=True)
+def no_popups(monkeypatch):
+    """Keep the setup-guide popups off the screen of whoever runs the tests."""
+    monkeypatch.setenv("MUSESCORE_MCP_POPUP", "0")
